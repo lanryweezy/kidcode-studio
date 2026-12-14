@@ -4,8 +4,6 @@ export const config = {
   runtime: 'edge',
 };
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-
 const CHILD_SAFETY_SETTINGS = [
   { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_LOW_AND_ABOVE },
   { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_LOW_AND_ABOVE },
@@ -124,6 +122,7 @@ export default async function handler(req: Request) {
   }
 
   const { action, payload = {} } = body || {};
+  const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   const genAI = new GoogleGenerativeAI(apiKey);
 
   try {

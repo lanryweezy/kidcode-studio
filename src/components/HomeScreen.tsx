@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { useStore } from '../store/useStore';
 import { useTranslation } from 'react-i18next';
@@ -10,730 +9,548 @@ import { generateModePlaceholder } from '../services/thumbnailGenerator';
 import { playSoundEffect } from '../services/soundService';
 import { trackFeatureUse } from '../services/kidcodeAnalytics';
 import {
-    Zap,
-    Crown,
-    Sparkles,
-    FileCode,
-    Plus,
-    GitFork,
-    Trash2,
-    FolderOpen,
-    Users,
-    CheckCircle2,
-    X,
-    FolderPlus,
-    Play,
-    Gamepad2,
-    Smartphone,
-    Cpu,
-    Pickaxe,
-    PenTool,
-    TrendingUp,
-    Heart,
-    Eye,
-    Target,
-    Settings,
-    User,
-    Blocks,
-    Globe,
+  Crown,
+  FileCode,
+  GitFork,
+  Trash2,
+  FolderOpen,
+  Users,
+  FolderPlus,
+  Target,
+  Settings,
+  User,
+  ArrowRight,
+  Zap,
 } from 'lucide-react';
 import { SkeletonCard } from './ui/Skeleton';
-import { STORAGE_KEYS } from '../constants/actions';
 import { getStudios, Studio } from '../services/studioService';
-import { GalleryProject } from '../types/gallery';
-import { getTrendingProjects, initGalleryWithSamples } from '../services/galleryService';
-import { getSampleProjects } from '../constants/sampleProjects';
 import ChallengePanel from './ChallengePanel';
 import { DailyChallenge } from '../constants/dailyChallenges';
-import { completeChallenge, validateChallenge } from '../services/challengeService';
 
-const SCATTERED_ROTATIONS = [-2, 1.5, -0.8, 2, -1.2];
-const SCATTERED_OFFSETS = [
-    { x: -6, y: 4 },
-    { x: 8, y: -3 },
-    { x: -3, y: 7 },
-    { x: 5, y: -5 },
-    { x: -8, y: 2 },
+interface StudioTileMeta {
+  mode: AppMode;
+  title: string;
+  subtitle: string;
+  accentBg: string;
+  badgeText: string;
+}
+
+// Primary order: Game Maker, Circuit Lab, App Designer, Minecraft/Voxels, 3D CAD
+const PRIMARY_STUDIOS: StudioTileMeta[] = [
+  {
+    mode: AppMode.GAME,
+    title: 'Game Maker',
+    subtitle: '2D & 3D games, sprites, physics, and HTML5 export',
+    accentBg: 'bg-indigo-600 text-white',
+    badgeText: '2D & 3D',
+  },
+  {
+    mode: AppMode.HARDWARE,
+    title: 'Circuit Lab',
+    subtitle: 'Virtual Arduino, LEDs, motors, sensors & breadboards',
+    accentBg: 'bg-amber-500 text-slate-950',
+    badgeText: 'Electronics',
+  },
+  {
+    mode: AppMode.APP,
+    title: 'App Designer',
+    subtitle: 'Interactive phone screens, buttons, inputs & logic',
+    accentBg: 'bg-emerald-600 text-white',
+    badgeText: 'Mobile UI',
+  },
+  {
+    mode: AppMode.MINECRAFT,
+    title: 'Voxel Worlds',
+    subtitle: 'Code 3D block terrains, castles & Minecraft mods',
+    accentBg: 'bg-lime-600 text-white',
+    badgeText: 'Voxels',
+  },
+  {
+    mode: AppMode.CAD,
+    title: '3D CAD Studio',
+    subtitle: 'Sculpt 3D parts and export STL/OBJ for 3D printing',
+    accentBg: 'bg-rose-600 text-white',
+    badgeText: '3D Print',
+  },
 ];
 
 const HomeScreen: React.FC = () => {
-    const { t } = useTranslation();
-    const {
-        userProfile,
-        setShowPricing,
-        setShowProfile,
-        setProject,
-        setShowGallery,
-        setShowStudioManager,
-        setShowStudioDetail,
-        setShowSettings,
-    } = useStore();
+  const { t } = useTranslation();
+  const {
+    userProfile,
+    setShowPricing,
+    setShowProfile,
+    setProject,
+    setMode,
+    setShowGallery,
+    setShowStudioManager,
+    setShowSettings,
+    setShowLanding,
+  } = useStore();
 
-    const [recentProjects, setRecentProjects] = React.useState(getProjects());
-    const [userStudios, setUserStudios] = React.useState<Studio[]>([]);
-    const [isLoading, setIsLoading] = React.useState(true);
+  const [recentProjects, setRecentProjects] = React.useState(getProjects());
+  const [userStudios, setUserStudios] = React.useState<Studio[]>([]);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [deleteTarget, setDeleteTarget] = React.useState<{ id: string; name: string } | null>(null);
+  const [loadingTemplate, setLoadingTemplate] = React.useState<string | null>(null);
+  const [showChallenges, setShowChallenges] = React.useState(false);
+  const [showAllProjects, setShowAllProjects] = React.useState(false);
 
-    React.useEffect(() => {
-        const timer = setTimeout(() => setIsLoading(false), 300);
-        return () => clearTimeout(timer);
-    }, []);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setIsLoading(false), 180);
+    return () => clearTimeout(timer);
+  }, []);
 
-    React.useEffect(() => {
-        getStudios().then(setUserStudios);
-    }, []);
+  React.useEffect(() => {
+    getStudios().then(setUserStudios);
+  }, []);
 
-    const handleRemix = React.useCallback(async (e: React.MouseEvent, proj: SavedProject) => {
-        e.stopPropagation();
-        const optimisticId = `temp-remix-${  Date.now()}`;
-        const optimisticProject = { ...proj, id: optimisticId, name: `${proj.name  } (Remix)`, lastEdited: Date.now() };
-        setRecentProjects(prev => [optimisticProject, ...prev]);
-        playSoundEffect('powerup');
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('kidcode_has_visited', 'true');
+    } catch {
+      // ignore storage limits
+    }
+  }, []);
 
-        try {
-            await remixProject(proj);
-            setRecentProjects(getProjects());
-        } catch (error) {
-            setRecentProjects(prev => prev.filter(p => p.id !== optimisticId));
-        }
-    }, []);
+  const handleOpenStudio = React.useCallback(
+    (targetMode: AppMode) => {
+      trackFeatureUse(`open_studio_${targetMode}`);
+      playSoundEffect('click');
+      if (targetMode === AppMode.CAD) {
+        useStore.getState().setShowHome(false);
+        setMode(AppMode.CAD);
+        return;
+      }
+      const newProj = createNewProject(targetMode);
+      setProject(newProj);
+    },
+    [setMode, setProject]
+  );
 
-    const [deleteTarget, setDeleteTarget] = React.useState<{ id: string; name: string } | null>(null);
-    const [loadingTemplate, setLoadingTemplate] = React.useState<string | null>(null);
+  const handleStartChallenge = React.useCallback(
+    (challenge: DailyChallenge) => {
+      setShowChallenges(false);
+      const starter = STARTER_TEMPLATES[challenge.mode] || STARTER_TEMPLATES[AppMode.GAME];
+      const newProj = createNewProject(challenge.mode);
+      newProj.name = challenge.title;
+      newProj.data.commands = starter.commands.map((c) => ({
+        ...c,
+        id: window.crypto?.randomUUID ? window.crypto.randomUUID() : Math.random().toString(36).substring(2, 11),
+      }));
+      if (starter.circuitComponents) {
+        newProj.data.circuitComponents = starter.circuitComponents as CircuitComponent[];
+      }
+      setProject(newProj);
+    },
+    [setProject]
+  );
 
-    const [onboardingDismissed, setOnboardingDismissed] = React.useState(() => {
-        return localStorage.getItem(STORAGE_KEYS.ONBOARDING_DISMISSED) === 'true';
-    });
-    const [showChallenges, setShowChallenges] = React.useState(false);
-    const [activeChallenge, setActiveChallenge] = React.useState<DailyChallenge | null>(null);
+  const handleRemix = React.useCallback(async (e: React.MouseEvent, proj: SavedProject) => {
+    e.stopPropagation();
+    const optimisticId = `temp-remix-${Date.now()}`;
+    const optimisticProject = { ...proj, id: optimisticId, name: `${proj.name} (Remix)`, lastEdited: Date.now() };
+    setRecentProjects((prev) => [optimisticProject, ...prev]);
+    playSoundEffect('powerup');
 
-    const isReturningUser = recentProjects.length > 0;
-    const [showAllProjects, setShowAllProjects] = React.useState(false);
+    try {
+      await remixProject(proj);
+      setRecentProjects(getProjects());
+    } catch {
+      setRecentProjects((prev) => prev.filter((p) => p.id !== optimisticId));
+    }
+  }, []);
 
-    React.useEffect(() => {
-        try {
-            localStorage.setItem('kidcode_has_visited', 'true');
-        } catch {
-            // ignore storage limits
-        }
-    }, []);
+  const handleDelete = React.useCallback((e: React.MouseEvent, proj: { id: string; name: string }) => {
+    e.stopPropagation();
+    setDeleteTarget({ id: proj.id, name: proj.name });
+  }, []);
 
-    const handleQuickStart = React.useCallback(() => {
-        trackFeatureUse('quick_start_clicked');
-        const starter = STARTER_TEMPLATES[AppMode.GAME];
-        const newProj = createNewProject(AppMode.GAME);
-        newProj.name = starter.name;
-        newProj.data.commands = starter.commands.map(c => ({ ...c, id: window.crypto.randomUUID ? window.crypto.randomUUID() : Math.random().toString(36).substring(2, 11) }));
-        if (starter.circuitComponents) {
-            newProj.data.circuitComponents = starter.circuitComponents as CircuitComponent[];
-        }
-        setProject(newProj);
-    }, [setProject]);
+  const confirmDelete = React.useCallback(async () => {
+    if (!deleteTarget) return;
+    const previousProjects = recentProjects;
+    setRecentProjects((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+    playSoundEffect('hurt');
+    setDeleteTarget(null);
 
-    const handleModeSelect = React.useCallback((selectedMode: AppMode) => {
-        trackFeatureUse('mode_selected');
-        const starter = STARTER_TEMPLATES[selectedMode];
-        const newProj = createNewProject(selectedMode);
-        newProj.name = starter.name;
-        newProj.data.commands = starter.commands.map(c => ({ ...c, id: window.crypto.randomUUID ? window.crypto.randomUUID() : Math.random().toString(36).substring(2, 11) }));
-        if (starter.circuitComponents) {
-            newProj.data.circuitComponents = starter.circuitComponents as CircuitComponent[];
-        }
-        setProject(newProj);
-    }, [setProject]);
+    try {
+      await deleteProject(deleteTarget.id);
+    } catch {
+      setRecentProjects(previousProjects);
+    }
+  }, [deleteTarget, recentProjects]);
 
-    const handleDismissOnboarding = () => {
-        setOnboardingDismissed(true);
-        localStorage.setItem(STORAGE_KEYS.ONBOARDING_DISMISSED, 'true');
-    };
-
-    const handleStartChallenge = React.useCallback((challenge: DailyChallenge) => {
-        setShowChallenges(false);
-        setActiveChallenge(challenge);
-        const starter = STARTER_TEMPLATES[challenge.mode] || STARTER_TEMPLATES[AppMode.GAME];
-        const newProj = createNewProject(challenge.mode);
-        newProj.name = challenge.title;
-        newProj.data.commands = starter.commands.map(c => ({ ...c, id: window.crypto.randomUUID ? window.crypto.randomUUID() : Math.random().toString(36).substring(2, 11) }));
-        if (starter.circuitComponents) {
-            newProj.data.circuitComponents = starter.circuitComponents as CircuitComponent[];
-        }
-        setProject(newProj);
-    }, [setProject]);
-
-    const onboardingSteps = [
-        { label: 'Choose a studio', description: 'Pick Game, App, Circuit, Voxel, or CAD', done: recentProjects.length > 0 },
-        { label: 'Click or drag a block', description: 'Snap your first visual command', done: recentProjects.some((p) => (p.data?.commands?.length || 0) > 0) },
-        { label: 'Run your project', description: 'Press Play to watch it come alive', done: (userProfile?.xp || 0) > 0 },
-        { label: 'Try a starter template', description: 'Remix a built-in example below', done: recentProjects.length > 1 },
-    ];
-
-    const handleDelete = React.useCallback((e: React.MouseEvent, proj: { id: string; name: string }) => {
-        e.stopPropagation();
-        setDeleteTarget({ id: proj.id, name: proj.name });
-    }, []);
-
-    const confirmDelete = React.useCallback(async () => {
-        if (!deleteTarget) return;
-        const previousProjects = recentProjects;
-        setRecentProjects(prev => prev.filter(p => p.id !== deleteTarget.id));
-        playSoundEffect('hurt');
-        setDeleteTarget(null);
-
-        try {
-            await deleteProject(deleteTarget.id);
-        } catch (error) {
-            setRecentProjects(previousProjects);
-        }
-    }, [deleteTarget, recentProjects]);
-
-    const MODE_ICONS: Record<AppMode, React.ReactNode> = {
-        [AppMode.GAME]: <Gamepad2 size={32} />,
-        [AppMode.APP]: <Smartphone size={32} />,
-        [AppMode.HARDWARE]: <Cpu size={32} />,
-        [AppMode.MINECRAFT]: <Pickaxe size={32} />,
-        [AppMode.CAD]: <PenTool size={32} />,
-    };
-
-    const MODE_DESCRIPTIONS: Record<AppMode, string> = {
-        [AppMode.GAME]: 'Build platformers, adventures, and arcade games',
-        [AppMode.APP]: 'Design mobile apps with buttons, inputs, and screens',
-        [AppMode.HARDWARE]: 'Simulate Arduino circuits with LEDs and sensors',
-        [AppMode.MINECRAFT]: 'Create Minecraft mods and build terrains',
-        [AppMode.CAD]: 'Design 3D models for 3D printing and engineering',
-    };
-
-    return (
-        <div className="min-h-screen bg-slate-50 text-slate-800 transition-colors font-sans pb-20 relative">
-            <div className="flex items-center justify-between p-4 sm:p-6 max-w-7xl mx-auto w-full gap-3">
-                <div className="flex items-center gap-3">
-                    <img src="/favicon.svg" alt="KidCode Studio" className="w-10 h-10 rounded-xl shadow-md" />
-                    <div className="flex flex-col">
-                        <h1 className="text-xl font-black tracking-tight leading-none">KidCode Studio</h1>
-                        <span className="text-[10px] uppercase tracking-[0.2em] font-black text-violet-600 mt-1">{t('home.dashboard')}</span>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2 sm:gap-3">
-                    <button
-                        onClick={() => useStore.getState().setShowLanding(true)}
-                        className="hidden sm:inline-flex text-xs font-bold text-slate-500 hover:text-violet-600 transition-colors px-2.5 py-1.5 rounded-lg hover:bg-slate-100"
-                    >
-                        {t('home.viewPublicPage')}
-                    </button>
-                    <button
-                        onClick={() => setShowSettings(true)}
-                        className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-violet-600 hover:border-violet-300 transition-colors"
-                        title="Settings & Parental Controls"
-                        aria-label="Open Settings and Parental Controls"
-                    >
-                        <Settings size={18} />
-                    </button>
-                    <button
-                        onClick={() => setShowPricing(true)}
-                        className="bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold py-2 px-3.5 rounded-full shadow-sm hover:brightness-105 transition-all flex items-center gap-1.5 text-xs"
-                    >
-                        <Crown size={15} fill="currentColor" />
-                        <span className="hidden sm:inline">Plans</span>
-                    </button>
-                    <button
-                        onClick={() => setShowProfile(true)}
-                        className="flex items-center gap-2 py-1.5 px-3 rounded-full bg-white shadow-sm border border-slate-200 hover:border-violet-400 transition-all"
-                    >
-                        <div className="w-7 h-7 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center">
-                            <User size={16} />
-                        </div>
-                        <div className="flex-col items-start leading-none hidden sm:flex">
-                            <span className="font-bold text-xs text-slate-800">{userProfile?.name || 'Explorer'}</span>
-                            <div className="bg-amber-100 text-amber-800 text-[9px] font-black px-1.5 py-0.5 rounded mt-0.5 uppercase">LVL {userProfile?.level || 1}</div>
-                        </div>
-                    </button>
-                </div>
+  return (
+    <div className="min-h-screen bg-[#FAF9F5] text-slate-900 font-sans pb-16">
+      {/* COMPACT CLEAN HEADER */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <img src="/favicon.svg" alt="KidCode Studio" className="w-9 h-9 rounded-lg border border-slate-900/10" />
+            <div>
+              <h1 className="text-lg font-black tracking-tight text-slate-950 leading-none">
+                KidCode Studio
+              </h1>
+              <span className="text-[11px] font-semibold text-slate-500">
+                {userProfile?.name ? `Hi, ${userProfile.name}` : t('home.dashboard')}
+              </span>
             </div>
+          </div>
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-                <div className="volume-hero -mx-4 sm:-mx-6 -mt-6 px-6 py-9 mb-8 rounded-b-3xl">
-                    {isReturningUser && (
-                        <div className="mb-5 p-3.5 rounded-2xl bg-white/75 backdrop-blur-sm border border-violet-200">
-                            <p className="text-sm font-bold text-violet-700">
-                                {t('home.welcomeBack', { name: userProfile?.name || 'Explorer' })}
-                            </p>
-                        </div>
-                    )}
-
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                        <h2 className="text-3xl sm:text-4xl font-black text-slate-900">
-                            {t('home.whatToBuild')}?
-                        </h2>
-                        <div className="px-3.5 py-1.5 bg-white/80 border border-violet-200 rounded-full flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                            <span className="text-xs font-bold text-slate-700">Local-First &bull; Safe for Kids</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Studio Highlights Bar */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8 py-4 px-5 bg-white rounded-2xl border border-slate-200 shadow-sm">
-                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
-                        <div className="p-2 rounded-xl bg-violet-100 text-violet-600"><Blocks size={18} /></div>
-                        <span><span className="text-violet-600">5</span> Studios</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
-                        <div className="p-2 rounded-xl bg-emerald-100 text-emerald-600"><Gamepad2 size={18} /></div>
-                        <span><span className="text-emerald-600">2D &amp; 3D</span> Games</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
-                        <div className="p-2 rounded-xl bg-amber-100 text-amber-600"><Cpu size={18} /></div>
-                        <span><span className="text-amber-600">Circuit</span> Lab</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
-                        <div className="p-2 rounded-xl bg-blue-100 text-blue-600"><Globe size={18} /></div>
-                        <span>Export <span className="text-blue-600">HTML5</span></span>
-                    </div>
-                </div>
-
-                {/* Onboarding Checklist for New Users */}
-                {!onboardingDismissed && !isReturningUser && (
-                    <div className="mb-8 p-6 rounded-2xl bg-white border border-violet-200 shadow-sm animate-in fade-in slide-in-from-bottom-4 duration-700">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="font-bold text-slate-800 flex items-center gap-2 skew-1">
-                                <Sparkles size={18} className="text-violet-500" /> <span className="font-extralight italic">{t('home.gettingStarted').split(' ')[0]}</span> {t('home.gettingStarted').split(' ').slice(1).join(' ')}
-                            </h3>
-                            <button onClick={handleDismissOnboarding} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors">
-                                <X size={16} />
-                            </button>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {onboardingSteps.map((step, i) => (
-                                <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-                                    <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${step.done ? 'bg-emerald-500 text-white' : 'bg-violet-100 text-violet-500'}`}>
-                                        {step.done ? <CheckCircle2 size={14} /> : <span className="text-xs font-bold">{i + 1}</span>}
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-bold text-slate-700">{step.label}</p>
-                                        <p className="text-[10px] text-slate-400">{step.description}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                <div className="mb-8">
-                    <button
-                        onClick={handleQuickStart}
-                        className="w-full p-6 rounded-3xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center gap-4 shadow-xl hover:scale-[1.02] transition-all duration-300 group sculpted-lg"
-                    >
-                        <div className="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-sm group-hover:scale-110 transition-transform">
-                            <Play size={28} fill="currentColor" />
-                        </div>
-                        <div className="text-left">
-                            <h3 className="text-2xl font-black mb-0.5">Start Building Now</h3>
-                            <p className="text-sm opacity-90 font-medium">No setup needed — jump right in!</p>
-                        </div>
-                    </button>
-                </div>
-
-                <div className="mb-8">
-                    <button
-                        onClick={() => setShowChallenges(true)}
-                        className="w-full p-5 rounded-3xl bg-gradient-to-r from-amber-500 to-orange-500 text-white flex items-center justify-center gap-4 shadow-xl hover:scale-[1.02] transition-all duration-300 group sculpted-lg"
-                    >
-                        <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-sm group-hover:scale-110 transition-transform">
-                            <Target size={24} />
-                        </div>
-                        <div className="text-left">
-                            <h3 className="text-xl font-black mb-0.5">Daily Challenges</h3>
-                            <p className="text-sm opacity-90 font-medium">Earn XP, coins, and badges!</p>
-                        </div>
-                    </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12" style={{ gap: '1.5rem' }}>
-                    {Object.values(AppMode).map((m, i) => {
-                        const config = MODE_CONFIG[m];
-                        const Icon = config.icon;
-                        const rot = SCATTERED_ROTATIONS[i % SCATTERED_ROTATIONS.length];
-                        const offset = SCATTERED_OFFSETS[i % SCATTERED_OFFSETS.length];
-                        const sizeVar = i % 3 === 0 ? 'min-h-[280px]' : i % 3 === 1 ? 'min-h-[260px]' : 'min-h-[300px]';
-                        return (
-                            <button
-                                key={m}
-                                style={{
-                                    animationDelay: `${i * 100}ms`,
-                                    transform: `rotate(${rot}deg) translate(${offset.x}px, ${offset.y}px)`,
-                                }}
-                                onClick={() => {
-                                    const newProj = createNewProject(m);
-                                    setProject(newProj);
-                                }}
-                                className={`relative group ${sizeVar} rounded-3xl p-8 flex flex-col justify-between overflow-hidden transition-all hover:scale-[1.05] hover:shadow-2xl text-white ${config.color} touch-feedback scattered-card`}
-                            >
-                                <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity transform group-hover:scale-125 duration-500">
-                                    <Icon size={120} />
-                                </div>
-                                <div className="bg-white/20 w-16 h-16 rounded-2xl flex items-center justify-center backdrop-blur-sm shadow-inner animate-float skew-2">
-                                    <Icon size={32} />
-                                </div>
-                                <div>
-                                    <h3 className="text-2xl font-black mb-2 skew-1">{config.label}</h3>
-                                    <p className="opacity-90 font-medium text-sm leading-relaxed">{m === AppMode.APP ? 'Design real mobile apps with buttons, inputs & screens.' : m === AppMode.GAME ? 'Build 2D platformers & 3D open-world adventures.' : m === AppMode.HARDWARE ? 'Simulate Arduino circuits with 50+ parts.' : m === AppMode.MINECRAFT ? 'Create Minecraft mods and datapacks with blocks!' : 'Design 3D models and export for 3D printing!'}</p>
-                                </div>
-                                <div className="absolute bottom-6 right-6 w-10 h-10 bg-white text-black rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all translate-y-4 group-hover:translate-y-0 group-hover:rotate-90 duration-300">
-                                    <Plus size={24} />
-                                </div>
-                            </button>
-                        )
-                    })}
-                </div>
-
-                <div className="mb-12">
-                    <h3 className="text-xl font-bold flex items-center gap-2 mb-4 skew-1"><Sparkles size={20} className="text-yellow-500" /> {t('home.instantStarters').split(' ')[0]} <span className="font-extralight italic text-slate-400">{t('home.instantStarters').split(' ').slice(1).join(' ')}</span></h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-                        {EXAMPLE_TEMPLATES.map((tpl) => (
-                            <button
-                                key={tpl.id}
-                                disabled={loadingTemplate === tpl.id}
-                                onClick={() => {
-                                    setLoadingTemplate(tpl.id);
-                                    setTimeout(() => {
-                                        const newProj = createNewProject(tpl.mode);
-                                        newProj.name = tpl.name;
-                                        newProj.data.commands = tpl.commands.map(c => ({ ...c, id: window.crypto.randomUUID ? window.crypto.randomUUID() : Math.random().toString(36).substring(2, 11) }));
-                                        if (tpl.circuitComponents && tpl.mode === AppMode.HARDWARE) {
-                                            newProj.data.circuitComponents = tpl.circuitComponents as CircuitComponent[];
-                                        }
-                                        setProject(newProj);
-                                    }, 400);
-                                }}
-                                className="bg-white border border-slate-200 p-4 rounded-2xl sculpted depth-hover text-left group"
-                            >
-                                <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-white mb-3 shadow-md ${tpl.color} ${loadingTemplate === tpl.id ? 'animate-pulse' : ''}`}>
-                                    {loadingTemplate === tpl.id ? <Zap size={24} className="animate-spin" /> : React.createElement(tpl.icon, { size: 24 })}
-                                </div>
-                                <h4 className="font-bold text-lg text-slate-800 group-hover:text-violet-600 transition-colors">{tpl.name}</h4>
-                                <p className="text-sm text-slate-500">{tpl.description}</p>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="mb-12">
-                    <button
-                        onClick={() => setShowGallery(true)}
-                        className="w-full p-8 rounded-[2.5rem] bg-gradient-to-r from-violet-600 to-blue-600 text-white flex items-center justify-between group overflow-hidden relative shadow-xl hover:scale-[1.01] transition-transform skew-1 scattered-card"
-                    >
-                        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity transform group-hover:scale-125 duration-500">
-                            <Users size={160} />
-                        </div>
-                        <div className="flex items-center gap-6 relative z-10">
-                            <div className="w-20 h-20 bg-white/20 rounded-3xl flex items-center justify-center backdrop-blur-md shadow-inner">
-                                <Users size={40} />
-                            </div>
-                            <div className="text-left">
-                                <h3 className="text-3xl font-black mb-1 skew-2">Community <span className="font-extralight italic text-xl text-white/70">Gallery</span></h3>
-                                <p className="text-lg opacity-90 font-medium drift-left">See what other kids are building and <span className="font-black hand-drawn-underline">remix</span> their code!</p>
-                            </div>
-                        </div>
-                        <div className="bg-white text-violet-600 px-6 py-3 rounded-2xl font-black shadow-lg group-hover:bg-violet-50 transition-colors flex items-center gap-2">
-                            EXPLORE <Sparkles size={18} fill="currentColor" />
-                        </div>
-                    </button>
-                </div>
-
-                <TrendingGallerySection />
-
-                {/* Studios Section */}
-                <div className="mb-12">
-                    <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-xl font-bold flex items-center gap-2 skew-2"><FolderPlus size={20} className="text-violet-500" /> {t('home.myStudios').split(' ')[0]} <span className="font-extralight italic text-slate-400">{t('home.myStudios').split(' ').slice(1).join(' ')}</span></h3>
-                        <button
-                            onClick={() => setShowStudioManager(true)}
-                            className="text-sm font-bold text-violet-500 hover:text-violet-600"
-                        >
-                            {t('home.manage')}
-                        </button>
-                    </div>
-                    {userStudios.length === 0 ? (
-                        <button
-                            onClick={() => setShowStudioManager(true)}
-                            className="w-full p-6 rounded-2xl border-2 border-dashed border-slate-200 hover:border-violet-300 hover:bg-violet-50 transition-all text-center group"
-                        >
-                            <FolderPlus size={28} className="mx-auto text-slate-300 group-hover:text-violet-400 mb-2" />
-                            <p className="font-bold text-slate-500 group-hover:text-violet-600 text-sm">{t('home.createFirstStudio')}</p>
-                            <p className="text-xs text-slate-400">Organize projects into collections</p>
-                        </button>
-                    ) : (
-                        <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide">
-                            {userStudios.slice(0, 6).map(studio => (
-                                <button
-                                    key={studio.id}
-                                    onClick={() => setShowStudioDetail(studio.id)}
-                                    className="min-w-[200px] max-w-[220px] bg-white border border-slate-200 p-4 rounded-2xl hover:shadow-xl hover:border-violet-300 transition-all duration-300 text-left shrink-0 group card-hover-tilt"
-                                >
-                                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-100 to-indigo-100 flex items-center justify-center mb-3 group-hover:from-violet-200 group-hover:to-indigo-200 transition-colors">
-                                        <FolderPlus size={22} className="text-violet-500" />
-                                    </div>
-                                    <h4 className="font-bold text-sm text-slate-800 truncate group-hover:text-violet-600 transition-colors">{studio.name}</h4>
-                                    <p className="text-xs text-slate-400 mt-0.5">{studio.projects.length} project{studio.projects.length !== 1 ? 's' : ''}</p>
-                                </button>
-                            ))}
-                            <button
-                                onClick={() => setShowStudioManager(true)}
-                                className="min-w-[160px] bg-slate-50 border border-dashed border-slate-300 p-4 rounded-2xl hover:bg-violet-50 hover:border-violet-300 transition-all text-center shrink-0 flex flex-col items-center justify-center"
-                            >
-                                <Plus size={20} className="text-slate-400 mb-1" />
-                                <span className="text-xs font-bold text-slate-500">{t('home.newStudio')}</span>
-                            </button>
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-xl font-bold flex items-center gap-2"><FileCode size={20} /> {t('home.recentProjects')}</h3>
-                    {recentProjects.length > 4 && (
-                        <button
-                            onClick={() => setShowAllProjects((v) => !v)}
-                            className="text-sm font-bold text-violet-600 hover:text-violet-700"
-                        >
-                            {showAllProjects ? 'Show Less' : t('home.viewAll')}
-                        </button>
-                    )}
-                </div>
-
-                {isLoading ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                        {Array.from({ length: 4 }).map((_, i) => (
-                            <SkeletonCard key={i} />
-                        ))}
-                    </div>
-                ) : recentProjects.length === 0 ? (
-                    <div className="text-center py-14 bg-white rounded-3xl border-2 border-dashed border-slate-200 relative overflow-hidden">
-                        <div className="relative z-10">
-                            <div className="w-16 h-16 mx-auto mb-5 bg-gradient-to-br from-violet-100 to-indigo-100 rounded-2xl flex items-center justify-center">
-                                <FileCode size={32} className="text-violet-600" />
-                            </div>
-                            <p className="text-lg font-bold text-slate-700 mb-2">{t('home.noProjectsYet')}</p>
-                            <p className="text-sm text-slate-500 mb-6 max-w-xs mx-auto">{t('home.noProjectsHint')}</p>
-                            <div className="flex justify-center gap-3">
-                                <button
-                                    onClick={() => {
-                                        const newProj = createNewProject(AppMode.GAME);
-                                        setProject(newProj);
-                                    }}
-                                    className="touch-feedback px-5 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold rounded-xl shadow-md hover:brightness-105 transition-all text-sm"
-                                >
-                                    {t('home.createFirstProject')}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                        {(showAllProjects ? recentProjects : recentProjects.slice(0, 8)).map(proj => (
-                            <div
-                                key={proj.id}
-                                onClick={() => setProject(proj)}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setProject(proj); } }}
-                                className="bg-white border border-slate-200 rounded-2xl hover:shadow-lg transition-all duration-200 text-left relative group overflow-hidden hover:border-violet-300 cursor-pointer"
-                            >
-                                <div
-                                    className="relative h-32 bg-cover bg-center flex items-end card-image"
-                                    style={{
-                                        backgroundImage: proj.thumbnail
-                                            ? `url(${proj.thumbnail})`
-                                            : `url(${generateModePlaceholder(proj.mode)})`,
-                                    }}
-                                >
-                                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                                    <div className="relative z-10 p-3 w-full">
-                                        <span className={`text-[10px] font-bold px-2 py-1 rounded-full text-white ${MODE_CONFIG[proj.mode]?.color || 'bg-slate-500'}`}>
-                                            {MODE_CONFIG[proj.mode]?.label || proj.mode}
-                                        </span>
-                                    </div>
-                                </div>
-                                <div className="p-3">
-                                    <div className="flex justify-between items-start mb-1">
-                                        <h4 className="font-bold text-slate-800 truncate text-sm">{proj.name}</h4>
-                                        <span className="text-[10px] text-slate-400 shrink-0 ml-2">{new Date(proj.lastEdited).toLocaleDateString()}</span>
-                                    </div>
-
-                                    <div className="flex gap-2 mt-2">
-                                        <button
-                                            onClick={(e) => { e.stopPropagation(); setProject(proj); }}
-                                            className="p-2 bg-violet-100 text-violet-700 rounded-lg hover:bg-violet-600 hover:text-white transition-all flex-1 flex justify-center"
-                                            title="Open project"
-                                            aria-label={`Open ${proj.name}`}
-                                        >
-                                            <FolderOpen size={15} />
-                                        </button>
-                                        <button
-                                            onClick={(e) => handleRemix(e, proj)}
-                                            className="p-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-600 hover:text-white transition-all flex-1 flex justify-center"
-                                            title="Remix project"
-                                            aria-label={`Remix ${proj.name}`}
-                                        >
-                                            <GitFork size={15} />
-                                        </button>
-                                        <button
-                                            onClick={(e) => handleDelete(e, proj)}
-                                            className="p-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-600 hover:text-white transition-all flex-1 flex justify-center"
-                                            title="Delete project"
-                                            aria-label={`Delete ${proj.name}`}
-                                        >
-                                            <Trash2 size={15} />
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-
-            {/* Delete Confirmation Modal */}
-            {deleteTarget && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in">
-                    <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setDeleteTarget(null)} />
-                    <div className="relative bg-white rounded-2xl sculpted-lg border border-slate-200 p-6 max-w-sm w-full animate-modal-open">
-                        <div className="flex items-center gap-3 mb-4">
-                            <div className="p-2.5 rounded-xl bg-red-100 text-red-600">
-                                <Trash2 size={20} />
-                            </div>
-                            <div>
-                                <h3 className="font-bold text-slate-800">{t('home.deleteProject')}</h3>
-                                <p className="text-sm text-slate-500">{t('home.actionUndone')}</p>
-                            </div>
-                        </div>
-                        <p className="text-sm text-slate-600 mb-6">
-                            {t('home.deleteConfirm', { name: deleteTarget.name })}
-                        </p>
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => setDeleteTarget(null)}
-                                className="flex-1 px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition-colors"
-                            >
-                                {t('common.cancel')}
-                            </button>
-                            <button
-                                onClick={confirmDelete}
-                                className="flex-1 px-4 py-2.5 bg-red-500 text-white font-bold rounded-xl hover:bg-red-600 transition-colors shadow-lg"
-                            >
-                                {t('common.delete')}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            <footer className="max-w-7xl mx-auto px-6 mt-12 pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-                <span>KidCode Studio &bull; Local-first creative coding for kids</span>
-                <div className="flex items-center gap-5">
-                    <button onClick={() => setShowSettings(true)} className="hover:text-violet-600 font-semibold">
-                        Parental Controls &amp; Settings
-                    </button>
-                    <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="hover:text-violet-600 font-semibold">
-                        Privacy Policy
-                    </a>
-                    <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="hover:text-violet-600 font-semibold">
-                        Terms of Service
-                    </a>
-                </div>
-            </footer>
-
-            {showChallenges && (
-                <ChallengePanel
-                    onStartChallenge={handleStartChallenge}
-                    onClose={() => setShowChallenges(false)}
-                />
-            )}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowLanding(true)}
+              className="hidden sm:inline-flex text-xs font-semibold text-slate-500 hover:text-slate-900 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+            >
+              Overview
+            </button>
+            <button
+              onClick={() => setShowSettings(true)}
+              className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors"
+              title="Settings & Parental Controls"
+              aria-label="Open Settings and Parental Controls"
+            >
+              <Settings size={17} />
+            </button>
+            <button
+              onClick={() => setShowPricing(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs transition-colors"
+            >
+              <Crown size={14} />
+              <span className="hidden sm:inline">Plans</span>
+            </button>
+            <button
+              onClick={() => setShowProfile(true)}
+              className="flex items-center gap-2 py-1.5 px-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 transition-colors"
+            >
+              <div className="w-6 h-6 rounded-md bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                <User size={14} />
+              </div>
+              <span className="font-bold text-xs text-slate-800 hidden sm:inline">
+                LVL {userProfile?.level || 1}
+              </span>
+            </button>
+          </div>
         </div>
-    );
-};
+      </header>
 
-const TrendingGallerySection: React.FC = () => {
-    const { setProject, setShowGallery } = useStore();
-    const [trending, setTrending] = React.useState<GalleryProject[]>([]);
-    const [loaded, setLoaded] = React.useState(false);
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 space-y-12">
+        {/* 1. STUDIOS FIRST — IMMEDIATELY ABOVE THE FOLD, ZERO CLUTTER */}
+        <section aria-label="Choose a Studio">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-5">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">
+                {t('home.whatToBuild')}?
+              </h2>
+              <p className="text-sm text-slate-500 mt-0.5">
+                Pick a studio to start a new project right away.
+              </p>
+            </div>
+          </div>
 
-    React.useEffect(() => {
-        const load = async () => {
-            const samples = getSampleProjects();
-            await initGalleryWithSamples(samples);
-            const projects = await getTrendingProjects(4);
-            setTrending(projects);
-            setLoaded(true);
-        };
-        load();
-    }, []);
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {PRIMARY_STUDIOS.map((studio) => {
+              const config = MODE_CONFIG[studio.mode];
+              const Icon = config.icon;
+              return (
+                <button
+                  key={studio.mode}
+                  onClick={() => handleOpenStudio(studio.mode)}
+                  className="group bg-white border-2 border-slate-200 hover:border-slate-900 rounded-2xl p-5 text-left transition-all hover:shadow-[0_4px_0_#0f172a] active:translate-y-[1px] flex flex-col justify-between min-h-[168px]"
+                >
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${studio.accentBg}`}>
+                      <Icon size={24} />
+                    </div>
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-md bg-slate-100 text-slate-600">
+                      {studio.badgeText}
+                    </span>
+                  </div>
 
-    if (!loaded || trending.length === 0) return null;
-
-    return (
-        <div className="mb-12">
-            <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold flex items-center gap-2 skew-1">
-                    <TrendingUp size={20} className="text-rose-500" /> Trending <span className="font-extralight italic text-slate-400">in Gallery</span>
-                </h3>
-                <button onClick={() => setShowGallery(true)} className="text-sm font-bold text-violet-500 hover:text-violet-600">
-                    View All
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-lg font-black text-slate-950 group-hover:text-indigo-700 transition-colors">
+                        {studio.title}
+                      </h3>
+                      <ArrowRight
+                        size={16}
+                        className="text-slate-400 group-hover:text-slate-900 group-hover:translate-x-0.5 transition-all shrink-0"
+                      />
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
+                      {studio.subtitle}
+                    </p>
+                  </div>
                 </button>
-            </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 2. RECENT PROJECTS (ONLY PROMINENT WHEN USER HAS SAVED WORK) */}
+        <section aria-label="Recent Projects">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+              <FileCode size={18} className="text-slate-500" /> {t('home.recentProjects')}
+            </h3>
+            {recentProjects.length > 4 && (
+              <button
+                onClick={() => setShowAllProjects((v) => !v)}
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700"
+              >
+                {showAllProjects ? 'Show Less' : t('home.viewAll')}
+              </button>
+            )}
+          </div>
+
+          {isLoading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                {trending.map((proj) => {
-                    const config = MODE_CONFIG[proj.mode];
-                    return (
-                        <button
-                            key={proj.id}
-                            onClick={() => {
-                                if (proj.projectData) {
-                                    setProject({ ...proj.projectData, name: proj.name, mode: proj.mode });
-                                } else {
-                                    setShowGallery(true);
-                                }
-                            }}
-                            className="bg-white border border-slate-200 rounded-2xl hover:shadow-lg transition-all duration-200 text-left relative group overflow-hidden hover:border-violet-300"
-                        >
-                            <div
-                                className="relative h-28 bg-cover bg-center flex items-end"
-                                style={{
-                                    background: proj.thumbnail
-                                        ? `url(${proj.thumbnail}) center/cover`
-                                        : undefined,
-                                    backgroundColor: !proj.thumbnail ? undefined : undefined,
-                                }}
-                            >
-                                {!proj.thumbnail && (
-                                    <div className={`absolute inset-0 ${config.color} flex items-center justify-center`}>
-                                        <div className="text-white/20">
-                                            {React.createElement(config.icon, { size: 40 })}
-                                        </div>
-                                    </div>
-                                )}
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                                <div className="relative z-10 p-3 w-full">
-                                    <span className={`text-[10px] font-bold px-2 py-1 rounded-full text-white ${config.color}`}>
-                                        {config.label.split(' ')[0]}
-                                    </span>
-                                </div>
-                            </div>
-                            <div className="p-3">
-                                <h4 className="font-bold text-slate-800 truncate text-sm mb-1">{proj.name}</h4>
-                                <p className="text-xs text-slate-400 truncate mb-2">by {proj.author}</p>
-                                <div className="flex items-center gap-3 text-xs text-slate-400 font-bold">
-                                    <span className="flex items-center gap-1">
-                                        <Heart size={12} className="text-rose-400" /> {proj.likes}
-                                    </span>
-                                    <span className="flex items-center gap-1">
-                                        <Eye size={12} /> {proj.views}
-                                    </span>
-                                </div>
-                            </div>
-                        </button>
-                    );
-                })}
+              {Array.from({ length: 4 }).map((_, i) => (
+                <SkeletonCard key={i} />
+              ))}
             </div>
+          ) : recentProjects.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl px-5 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-slate-800">{t('home.noProjectsYet')}</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Choose any studio above or launch a starter project below &mdash; your work saves automatically on this device.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+              {(showAllProjects ? recentProjects : recentProjects.slice(0, 4)).map((proj) => (
+                <div
+                  key={proj.id}
+                  onClick={() => setProject(proj)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setProject(proj);
+                    }
+                  }}
+                  className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl overflow-hidden transition-all cursor-pointer group"
+                >
+                  <div
+                    className="relative h-28 bg-cover bg-center flex items-end"
+                    style={{
+                      backgroundImage: proj.thumbnail
+                        ? `url(${proj.thumbnail})`
+                        : `url(${generateModePlaceholder(proj.mode)})`,
+                    }}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
+                    <div className="relative z-10 p-2.5">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded text-white ${MODE_CONFIG[proj.mode]?.color || 'bg-slate-600'}`}>
+                        {MODE_CONFIG[proj.mode]?.label || proj.mode}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-3">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h4 className="font-bold text-slate-900 truncate text-sm">{proj.name}</h4>
+                      <span className="text-[10px] text-slate-400 shrink-0">
+                        {new Date(proj.lastEdited).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setProject(proj);
+                        }}
+                        className="p-1.5 bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white rounded-lg transition-colors flex-1 flex justify-center"
+                        title="Open project"
+                        aria-label={`Open ${proj.name}`}
+                      >
+                        <FolderOpen size={14} />
+                      </button>
+                      <button
+                        onClick={(e) => handleRemix(e, proj)}
+                        className="p-1.5 bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white rounded-lg transition-colors flex-1 flex justify-center"
+                        title="Remix project"
+                        aria-label={`Remix ${proj.name}`}
+                      >
+                        <GitFork size={14} />
+                      </button>
+                      <button
+                        onClick={(e) => handleDelete(e, proj)}
+                        className="p-1.5 bg-slate-100 hover:bg-rose-600 text-slate-700 hover:text-white rounded-lg transition-colors flex-1 flex justify-center"
+                        title="Delete project"
+                        aria-label={`Delete ${proj.name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 3. QUICK STARTER TEMPLATES (COMPACT & SCANNABLE) */}
+        <section aria-label="Starter Templates">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-black text-slate-900">Quick Starters</h3>
+            <span className="text-xs text-slate-500">Pre-built examples ready to remix</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {EXAMPLE_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                disabled={loadingTemplate === tpl.id}
+                onClick={() => {
+                  setLoadingTemplate(tpl.id);
+                  setTimeout(() => {
+                    const newProj = createNewProject(tpl.mode);
+                    newProj.name = tpl.name;
+                    newProj.data.commands = tpl.commands.map((c) => ({
+                      ...c,
+                      id: window.crypto?.randomUUID ? window.crypto.randomUUID() : Math.random().toString(36).substring(2, 11),
+                    }));
+                    if (tpl.circuitComponents && tpl.mode === AppMode.HARDWARE) {
+                      newProj.data.circuitComponents = tpl.circuitComponents as CircuitComponent[];
+                    }
+                    setProject(newProj);
+                  }, 220);
+                }}
+                className="bg-white border border-slate-200 hover:border-slate-400 p-3.5 rounded-xl text-left flex items-center gap-3.5 transition-colors group"
+              >
+                <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-white shrink-0 ${tpl.color}`}>
+                  {loadingTemplate === tpl.id ? <Zap size={18} className="animate-spin" /> : React.createElement(tpl.icon, { size: 18 })}
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-sm text-slate-900 group-hover:text-indigo-700 truncate">
+                    {tpl.name}
+                  </h4>
+                  <p className="text-xs text-slate-500 truncate">{tpl.description}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* 4. QUIET SECONDARY TOOLS (NEVER DISTURBS THE STUDIOS) */}
+        <section aria-label="More Explore Tools" className="pt-4 border-t border-slate-200">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+            More in KidCode Studio
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              onClick={() => setShowChallenges(true)}
+              className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left flex items-center justify-between gap-3 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                  <Target size={17} />
+                </div>
+                <div>
+                  <div className="font-bold text-sm text-slate-900">Daily Challenges</div>
+                  <div className="text-xs text-slate-500">Short missions for XP &amp; badges</div>
+                </div>
+              </div>
+              <ArrowRight size={15} className="text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              onClick={() => setShowGallery(true)}
+              className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left flex items-center justify-between gap-3 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center shrink-0">
+                  <Users size={17} />
+                </div>
+                <div>
+                  <div className="font-bold text-sm text-slate-900">Community Gallery</div>
+                  <div className="text-xs text-slate-500">Browse &amp; remix sample builds</div>
+                </div>
+              </div>
+              <ArrowRight size={15} className="text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              onClick={() => setShowStudioManager(true)}
+              className="bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 text-left flex items-center justify-between gap-3 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                  <FolderPlus size={17} />
+                </div>
+                <div>
+                  <div className="font-bold text-sm text-slate-900">My Collections</div>
+                  <div className="text-xs text-slate-500">
+                    {userStudios.length > 0 ? `${userStudios.length} folder${userStudios.length === 1 ? '' : 's'}` : 'Group projects by class or topic'}
+                  </div>
+                </div>
+              </div>
+              <ArrowRight size={15} className="text-slate-400 shrink-0" />
+            </button>
+          </div>
+        </section>
+      </main>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-xs" onClick={() => setDeleteTarget(null)} />
+          <div className="relative bg-white rounded-2xl border border-slate-200 shadow-xl p-6 max-w-sm w-full">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2.5 rounded-xl bg-rose-100 text-rose-600">
+                <Trash2 size={18} />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900">{t('home.deleteProject')}</h3>
+                <p className="text-xs text-slate-500">{t('home.actionUndone')}</p>
+              </div>
+            </div>
+            <p className="text-sm text-slate-600 mb-5">
+              {t('home.deleteConfirm', { name: deleteTarget.name })}
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 px-4 py-2 bg-slate-100 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-200 transition-colors"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={confirmDelete}
+                className="flex-1 px-4 py-2 bg-rose-600 text-white font-bold text-sm rounded-lg hover:bg-rose-700 transition-colors"
+              >
+                {t('common.delete')}
+              </button>
+            </div>
+          </div>
         </div>
-    );
+      )}
+
+      <footer className="max-w-6xl mx-auto px-4 sm:px-6 mt-12 pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+        <span>KidCode Studio &bull; Local-first creative coding for kids</span>
+        <div className="flex items-center gap-5">
+          <button onClick={() => setShowSettings(true)} className="hover:text-slate-900 font-semibold">
+            Parental Controls &amp; Settings
+          </button>
+          <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 font-semibold">
+            Privacy Policy
+          </a>
+          <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 font-semibold">
+            Terms of Service
+          </a>
+        </div>
+      </footer>
+
+      {showChallenges && (
+        <ChallengePanel
+          onStartChallenge={handleStartChallenge}
+          onClose={() => setShowChallenges(false)}
+        />
+      )}
+    </div>
+  );
 };
 
 export default React.memo(HomeScreen);

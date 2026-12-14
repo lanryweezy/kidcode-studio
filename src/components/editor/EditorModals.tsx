@@ -43,6 +43,9 @@ const TeacherDashboard = React.lazy(() => import('../TeacherDashboard'));
 const StudioManager = React.lazy(() => import('../StudioManager'));
 const StudioDetail = React.lazy(() => import('../StudioDetail'));
 const AddToStudio = React.lazy(() => import('../AddToStudio'));
+const MarketplaceModal = React.lazy(() => import('../MarketplaceModal'));
+const SvgVectorEditor = React.lazy(() => import('../SvgVectorEditor'));
+const SettingsModal = React.lazy(() => import('../SettingsModal'));
 
 type ControllerProps = ReturnType<typeof useEditorController>;
 
@@ -94,7 +97,21 @@ const EditorModals: React.FC<EditorModalsProps> = React.memo((props) => {
         showStudioManager, setShowStudioManager,
         showStudioDetail, setShowStudioDetail,
         showAddToStudio, setShowAddToStudio,
+        restartCode,
     } = props;
+
+    const showMarketplace = useStore((s) => s.showMarketplace);
+    const setShowMarketplace = useStore((s) => s.setShowMarketplace);
+    const showVectorEditor = useStore((s) => s.showVectorEditor);
+    const setShowVectorEditor = useStore((s) => s.setShowVectorEditor);
+    const showSettings = useStore((s) => s.showSettings);
+    const setShowSettings = useStore((s) => s.setShowSettings);
+    const highContrast = useStore((s) => s.highContrast);
+    const setHighContrast = useStore((s) => s.setHighContrast);
+    const npcChat = useStore((s) => s.npcChat);
+    const gameState = useStore((s) => s.gameState);
+    const showParticleEditor = useStore((s) => s.showParticleEditor);
+    const showHelp = useStore((s) => s.showHelp);
 
     return (
         <>
@@ -104,14 +121,76 @@ const EditorModals: React.FC<EditorModalsProps> = React.memo((props) => {
                         <div className="w-10 h-10 border-4 border-slate-200 rounded-full border-t-violet-500 animate-spin" />
                     </div>
                 }>
-                    {showProfile && <ProfileModal user={userProfile} onClose={() => setShowProfile(false)} onUpdateUser={setUserProfile} onLoadProject={(p) => setProject(p)} />}
-                    {showPricing && <PricingModal currentPlan={userProfile.plan} onClose={() => setShowPricing(false)} onUpgrade={handleUpgrade} />}
-                    {showPixelEditor && <PixelEditor onClose={() => setShowPixelEditor(false)} onSave={(img) => { updateSpriteState({ texture: img, emoji: '' }); setShowPixelEditor(false); }} initialTexture={spriteState.texture} />}
+                    {showProfile && <ProfileModal user={userProfile} onClose={() => setShowProfile(false)} onUpdateUser={setUserProfile} onLoadProject={(p) => { setProject(p); setShowProfile(false); }} />}
+                    {showPricing && <PricingModal currentPlan={userProfile?.plan || 'free'} onClose={() => setShowPricing(false)} onUpgrade={handleUpgrade} />}
+                    {showMarketplace && <MarketplaceModal onClose={() => setShowMarketplace(false)} />}
+                    {showVectorEditor && (
+                        <SvgVectorEditor
+                            onClose={() => setShowVectorEditor(false)}
+                            onSave={(dataUri, _rawSvg, name) => {
+                                updateSpriteState({ texture: dataUri, frames: [], currentAnimation: null, emoji: '' });
+                                useStore.getState().addAsset({ name: name || 'Vector Sprite', type: 'image', url: dataUri });
+                                playSoundEffect('powerup');
+                                toast('success', `Saved "${name || 'Vector Sprite'}" to your stage and assets!`);
+                                setShowVectorEditor(false);
+                            }}
+                        />
+                    )}
+                    {showSettings && (
+                        <Modal open={showSettings} onClose={() => setShowSettings(false)} title="Settings & Parental Controls" size="lg">
+                            <div className="h-[68vh] -m-6">
+                                <SettingsModal
+                                    highContrast={highContrast}
+                                    setHighContrast={setHighContrast}
+                                    onExport={() => {
+                                        const st = useStore.getState();
+                                        const blob = new Blob([JSON.stringify({ name: st.currentProject?.name || 'KidCode Project', mode: st.mode, data: { commands: st.commands } }, null, 2)], { type: 'application/json' });
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement('a');
+                                        a.href = url;
+                                        a.download = 'kidcode-project.json';
+                                        a.click();
+                                        URL.revokeObjectURL(url);
+                                    }}
+                                    onImport={(file) => {
+                                        const reader = new FileReader();
+                                        reader.onload = () => {
+                                            try {
+                                                const parsed = JSON.parse(String(reader.result || '{}'));
+                                                if (parsed?.data && parsed?.mode) {
+                                                    setProject(parsed);
+                                                    setShowSettings(false);
+                                                    toast('success', 'Project imported!');
+                                                }
+                                            } catch {
+                                                toast('error', 'Invalid project JSON file.');
+                                            }
+                                        };
+                                        reader.readAsText(file);
+                                    }}
+                                />
+                            </div>
+                        </Modal>
+                    )}
+                    {showPixelEditor && (
+                        <PixelEditor
+                            onClose={() => setShowPixelEditor(false)}
+                            onSave={(img, frames) => {
+                                const validFrames = frames && frames.length > 1 ? frames : [];
+                                updateSpriteState({ texture: img, frames: validFrames, currentAnimation: null, emoji: '' });
+                                useStore.getState().addAsset({ name: 'Pixel Sprite', type: 'image', url: img });
+                                playSoundEffect('powerup');
+                                toast('success', validFrames.length > 1 ? `Saved ${validFrames.length}-frame animated sprite!` : 'Saved pixel sprite!');
+                                setShowPixelEditor(false);
+                            }}
+                            initialTexture={spriteState.texture}
+                        />
+                    )}
                     {showSoundEditor && <SoundEditor onClose={() => setShowSoundEditor(false)} />}
                     {showMusicStudio && <MusicStudio onClose={() => setShowMusicStudio(false)} />}
                     {showSoundRecorder && <SoundRecorder onClose={() => setShowSoundRecorder(false)} />}
                     {showAssetManager && <AssetManagerModal onClose={() => setShowAssetManager(false)} />}
-                    {showVariables && <VariableMonitor variables={spriteState.variables} isVisible={showVariables} onClose={() => setShowVariables(false)} />}
+                    {showVariables && <VariableMonitor variables={mode === AppMode.APP ? appState.variables : spriteState.variables} isVisible={showVariables} onClose={() => setShowVariables(false)} />}
                     {showMissions && <MissionOverlay activeMission={activeMission} mode={mode} onSelectMission={(m) => { useStore.getState().setActiveMission(m); }} onClose={() => setShowMissions(false)} />}
                     {showFirstWinCelebration && (
                         <FirstWinCelebration
@@ -120,11 +199,11 @@ const EditorModals: React.FC<EditorModalsProps> = React.memo((props) => {
                             onClose={() => setShowFirstWinCelebration(false)}
                         />
                     )}
-                    {xpNotifications.map((notification, index) => (
+                    {xpNotifications.map((notification) => (
                         <XPNotification
                             key={notification.id}
                             notification={notification}
-                            onComplete={() => setXpNotifications(prev => prev.filter((_, i) => i !== index))}
+                            onComplete={() => setXpNotifications(prev => prev.filter((item) => item.id !== notification.id))}
                         />
                     ))}
                     {showCodePageManager && (
@@ -153,13 +232,21 @@ const EditorModals: React.FC<EditorModalsProps> = React.memo((props) => {
                     )}
                     {showMusicGenerator && (
                         <MusicGenerator
-                            onMusicGenerated={(music) => {}}
+                            onMusicGenerated={(music: any) => {
+                                playSoundEffect('powerup');
+                                toast('success', `Music track "${music?.name || 'Synth Track'}" ready for your game!`);
+                            }}
                             onClose={() => setShowMusicGenerator(false)}
                         />
                     )}
                     {showSpriteExtractor && (
                         <SpriteExtractor
-                            onSpriteExtracted={(result) => {}}
+                            onSpriteExtracted={(frames: string[]) => {
+                                if (Array.isArray(frames) && frames.length > 0) {
+                                    updateSpriteState({ texture: frames[0], frames, currentAnimation: null, emoji: '' });
+                                    toast('success', `Imported ${frames.length} sprite frames!`);
+                                }
+                            }}
                             onClose={() => setShowSpriteExtractor(false)}
                         />
                     )}
@@ -184,26 +271,34 @@ const EditorModals: React.FC<EditorModalsProps> = React.memo((props) => {
                     </Modal>
                 </Suspense>
             </ErrorBoundary>
-            <ErrorBoundary>
-                <Suspense fallback={<SkeletonCard />}>
-                    <NPCModal />
-                </Suspense>
-            </ErrorBoundary>
-            <ErrorBoundary>
-                <Suspense fallback={<SkeletonCard />}>
-                    <GameOverModal onRestart={() => {}} />
-                </Suspense>
-            </ErrorBoundary>
-            <ErrorBoundary>
-                <Suspense fallback={<SkeletonCard />}>
-                    <ParticleEditor />
-                </Suspense>
-            </ErrorBoundary>
-            <ErrorBoundary>
-                <Suspense fallback={<SkeletonCard />}>
-                    <HelpModal />
-                </Suspense>
-            </ErrorBoundary>
+            {npcChat && (
+                <ErrorBoundary>
+                    <Suspense fallback={null}>
+                        <NPCModal />
+                    </Suspense>
+                </ErrorBoundary>
+            )}
+            {(gameState === 'won' || gameState === 'over') && (
+                <ErrorBoundary>
+                    <Suspense fallback={null}>
+                        <GameOverModal onRestart={restartCode} />
+                    </Suspense>
+                </ErrorBoundary>
+            )}
+            {showParticleEditor && (
+                <ErrorBoundary>
+                    <Suspense fallback={null}>
+                        <ParticleEditor />
+                    </Suspense>
+                </ErrorBoundary>
+            )}
+            {showHelp && (
+                <ErrorBoundary>
+                    <Suspense fallback={null}>
+                        <HelpModal />
+                    </Suspense>
+                </ErrorBoundary>
+            )}
             {showStats && (
                 <ErrorBoundary>
                     <Suspense fallback={<SkeletonCard />}>

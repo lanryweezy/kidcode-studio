@@ -82,7 +82,7 @@ const DebouncedInput = React.memo(({
         <input
             type={type}
             className={className}
-            value={localValue || ''}
+            value={localValue ?? ''}
             onChange={handleChange}
             onBlur={handleBlur}
             placeholder={placeholder}

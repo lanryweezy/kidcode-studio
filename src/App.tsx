@@ -37,8 +37,6 @@ import EditorLayout from './components/editor/EditorLayout';
 import EditorModals from './components/editor/EditorModals';
 import TycoonOverlay from './components/editor/TycoonOverlay';
 const CADLayout = React.lazy(() => import('./components/cad/CADLayout'));
-
-const MatterPhysicsLazy = React.lazy(() => import('./components/MatterPhysicsBridge'));
 import AchievementPopup from './components/AchievementPopup';
 
 const LoadingScreen: React.FC = () => {
@@ -113,8 +111,10 @@ const AppInner: React.FC = () => {
         }
     }, [contextMenu, handleDeleteBlock, setContextMenu]);
 
+    const isScrollableView = showLanding || showHome || showGallery;
+
     return (
-        <div className={`h-[100dvh] h-screen flex flex-col bg-slate-50 text-slate-800 noise-overlay ${hackerMode ? 'hacker-mode' : ''} ${highContrast ? 'high-contrast' : ''}`}>
+        <div className={`${isScrollableView ? 'min-h-screen' : 'h-[100dvh] h-screen overflow-hidden'} flex flex-col bg-slate-50 text-slate-800 noise-overlay ${hackerMode ? 'hacker-mode' : ''} ${highContrast ? 'high-contrast' : ''}`}>
             <a href="#block-workspace" className="skip-nav">
                 Skip to block workspace
             </a>
@@ -126,19 +126,17 @@ const AppInner: React.FC = () => {
             </a>
             {hackerMode && <div className="hacker-scanline" />}
             <Suspense fallback={<LoadingScreen />}>
-                {advancedPhysics && (
-                    <React.Suspense fallback={null}>
-                        <MatterPhysicsBridge
-                            spriteState={spriteStateFromController}
-                            setSpriteState={adaptedSetSpriteState}
-                            spriteStateRef={spriteStateRef}
-                            gameCanvasSizeRef={gameCanvasSizeRef}
-                            isExecuting={isPlaying}
-                            onTick={(t: () => void) => setMatterTick(() => t)}
-                        />
-                    </React.Suspense>
+                {advancedPhysics && !isScrollableView && (
+                    <MatterPhysicsBridge
+                        spriteState={spriteStateFromController}
+                        setSpriteState={adaptedSetSpriteState}
+                        spriteStateRef={spriteStateRef}
+                        gameCanvasSizeRef={gameCanvasSizeRef}
+                        isExecuting={isPlaying}
+                        onTick={(t: () => void) => setMatterTick(() => t)}
+                    />
                 )}
-                <div className={`flex-1 min-h-0 fade-enter ${viewVisible ? 'fade-enter-active' : ''}`}>
+                <div className={`flex-1 min-h-0 ${isScrollableView ? '' : 'overflow-hidden'} fade-enter ${viewVisible ? 'fade-enter-active' : ''}`}>
                     {showLanding ? (
                         <LandingPage />
                     ) : showGallery ? (
@@ -173,14 +171,9 @@ const AppInner: React.FC = () => {
     );
 };
 
-// Outer shell — wraps with ToastProvider
+// Outer shell — ToastProvider is mounted once in index.tsx
 export const App: React.FC = () => {
-    return (
-        <ToastProvider>
-            <AppInner />
-        </ToastProvider>
-    );
+    return <AppInner />;
 };
 
 export default App;
-// force rebuild

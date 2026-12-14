@@ -171,6 +171,7 @@ const GameCanvas = React.memo(({
                 if (deathTimer.current <= 0 && wasDead.current) {
                     wasDead.current = false;
                     setGameOver(false);
+                    spriteStateRef.current.health = maxHp;
                     onUpdateSpriteState({ health: maxHp });
                 }
             }
@@ -192,10 +193,15 @@ const GameCanvas = React.memo(({
                 ctx.translate(width / 2, height / 2);
                 ctx.rotate(spinAngle * Math.PI / 180);
                 ctx.globalAlpha = deathTimer.current / 80;
-                ctx.font = '40px Arial';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(target.emoji || '🧑', 0, 0);
+                const deathImg = target.texture ? frameCache.current[target.texture] : null;
+                if (deathImg && deathImg.complete && deathImg.naturalWidth > 0) {
+                    ctx.drawImage(deathImg, -20, -20, 40, 40);
+                } else {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.roundRect(-16, -16, 32, 32, 8);
+                    ctx.fill();
+                }
                 ctx.restore();
                 drawDeathOverlay(ctx, width, height, deathTimer.current);
                 animationFrameId = requestAnimationFrame(render);
@@ -293,6 +299,27 @@ const GameCanvas = React.memo(({
                 ctx.restore();
             }
 
+            // Consume effectTrigger from SPAWN_PARTICLES / physics effects
+            if (target.effectTrigger) {
+                const eff = target.effectTrigger;
+                const count = 18;
+                for (let k = 0; k < count; k++) {
+                    const angle = (Math.PI * 2 * k) / count + Math.random() * 0.4;
+                    const spd = 1.5 + Math.random() * 3.5;
+                    gameParticles.current.push({
+                        x: eff.x ?? current.x,
+                        y: eff.y ?? current.y,
+                        vx: Math.cos(angle) * spd,
+                        vy: Math.sin(angle) * spd - 1.5,
+                        color: eff.color || '#fbbf24',
+                        size: 4 + Math.random() * 4,
+                        life: 1,
+                        decay: 0.03 + Math.random() * 0.02,
+                    });
+                }
+                target.effectTrigger = undefined;
+            }
+
             if (gameParticles.current.length > 0) {
                 for (let i = gameParticles.current.length - 1; i >= 0; i--) {
                     const p = gameParticles.current[i];
@@ -338,17 +365,13 @@ const GameCanvas = React.memo(({
             }
 
             let textureImg: HTMLImageElement | null = null;
+            const animSpeed = target.animationSpeed && target.animationSpeed > 0 ? target.animationSpeed : 5;
             if (target.frames && target.frames.length > 0) {
-                let frameIndex;
-                if (target.currentAnimation && target.animations[target.currentAnimation]) {
-                    const sequence = target.animations[target.currentAnimation];
-                    const totalFrames = sequence.length;
-                    const frameIdx = Math.floor((time * 0.001 * target.animationSpeed) % totalFrames);
-                    frameIndex = sequence[frameIdx];
-                } else {
-                    frameIndex = Math.floor((time * 0.001 * target.animationSpeed) % target.frames.length);
-                }
-                const frameUrl = target.frames[frameIndex];
+                const activeSeq = target.currentAnimation ? target.animations?.[target.currentAnimation] : null;
+                const frameIndex = activeSeq && activeSeq.length > 0
+                    ? (activeSeq[Math.floor((time * 0.001 * animSpeed) % activeSeq.length)] ?? 0)
+                    : Math.floor((time * 0.001 * animSpeed) % target.frames.length);
+                const frameUrl = target.frames[frameIndex] || target.frames[0];
                 if (frameUrl) {
                     if (!frameCache.current[frameUrl]) {
                         const img = new Image();
@@ -465,9 +488,7 @@ const GameCanvas = React.memo(({
     };
 
     const handleCanvasClick = () => {
-        if (isExecuting && !gameOver && !levelComplete) {
-            setShowPauseMenu(prev => !prev);
-        }
+        // Canvas clicks stay interactive for gameplay; use Pause button for pause menu
     };
 
     return (

@@ -3,12 +3,17 @@ import { CircuitComponent, HardwareState } from '../../types';
 import { isMicrocontroller } from './PinManager';
 
 export function getPinCoords(pin: number): { x: number; y: number } {
-    const isLeft = pin % 2 === 0;
-    const row = Math.floor(pin / 2);
-    const x = isLeft ? 90 : 210;
-    const y = 130 + (row * 20);
-    if (pin >= 90) return { x: 150 + (pin - 90) * 10 - 50, y: 350 };
-    return { x, y };
+    // Matches KidCode Uno top digital header D0..D13 at translate(150-55, 200-35) = (95, 165)
+    if (pin >= 0 && pin <= 13) {
+        return { x: 95 + pin * 8 + 4, y: 168 };
+    }
+    // Matches bottom analog header A0..A7 at translate(150-55, 200+30) = (95, 230)
+    if (pin >= 90) {
+        const idx = Math.max(0, Math.min(7, pin - 90));
+        return { x: 95 + idx * 8 + 4, y: 234 };
+    }
+    const clamped = Math.max(0, Math.min(13, pin % 14));
+    return { x: 95 + clamped * 8 + 4, y: 168 };
 }
 
 export function getMicrocontrollerPinCoords(compType: string, pin: number, compX: number, compY: number): { x: number; y: number } {

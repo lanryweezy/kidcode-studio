@@ -16,6 +16,7 @@ import { useStore } from '../store/useStore';
 import { serialService } from '../services/webSerialService';
 import { eventBus } from '../services/eventBus';
 import { DEFAULT_SCREEN } from '../constants/actions';
+import { getSpriteById, generateFallbackSvgSprite } from '../services/svgSpriteLibrary';
 
 interface UseCodeInterpreterProps {
     mode: AppMode;
@@ -30,6 +31,7 @@ interface UseCodeInterpreterProps {
     setAppState: React.Dispatch<React.SetStateAction<AppState>>;
     appStateRef: React.MutableRefObject<AppState>;
     circuitComponents?: CircuitComponent[];
+    inputStateRef?: React.MutableRefObject<Record<string, boolean>>;
 }
 
 export const useCodeInterpreter = ({
@@ -43,17 +45,32 @@ export const useCodeInterpreter = ({
     spriteStateRef,
     appState,
     setAppState,
-    appStateRef
+    appStateRef,
+    inputStateRef
 }: UseCodeInterpreterProps) => {
     const { setNpcChat, npcChat, setGameState, addPlugin, plugins, particleSettings, isBoardConnected } = useStore();
     const [isPlaying, setIsPlaying] = useState(false);
+    const isPlayingRef = useRef(false);
     const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
     const [executionSpeed, setExecutionSpeed] = useState(1);
     const [debugMode, setDebugMode] = useState(false);
     const [isPaused, setIsPaused] = useState(false);
-    const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
-    const [showConsole, setShowConsole] = useState(false);
+    const [consoleLogs, setConsoleLogsLocal] = useState<string[]>([]);
+    const [showConsole, setShowConsoleLocal] = useState(false);
     const [highlightedPin, setHighlightedPin] = useState<number | null>(null);
+
+    const setConsoleLogs = useCallback((updater: string[] | ((prev: string[]) => string[])) => {
+        const prev = useStore.getState().consoleLogs;
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        useStore.getState().setConsoleLogs(next);
+        setConsoleLogsLocal(next);
+    }, []);
+
+    const setShowConsole = useCallback((show: boolean) => {
+        setShowConsoleLocal(show);
+        const currentShow = useStore.getState().showConsole;
+        if (currentShow !== show) useStore.getState().toggleConsole();
+    }, []);
 
     const resumeRef = useRef<() => void>(() => { });
     const stopExecution = useRef(false);
@@ -162,10 +179,18 @@ export const useCodeInterpreter = ({
                 case CommandType.SLEEP:
                     await wait((cmd.params.value || 1) * 1000 * speedMultiplier);
                     break;
-                case CommandType.LOG_DATA:
-                    setConsoleLogs(prev => [...prev, String(cmd.params.text)].slice(-50));
+                case CommandType.LOG_DATA: {
+                    const rawText = String(cmd.params.text ?? '');
+                    const vars = mode === AppMode.APP
+                        ? appStateRef.current.variables
+                        : mode === AppMode.GAME
+                            ? spriteStateRef.current.variables
+                            : hardwareStateRef.current.variables;
+                    const resolved = rawText.replace(/\$\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? ''));
+                    setConsoleLogs(prev => [...prev, resolved || String(cmd.params.value ?? '')].slice(-50));
                     if (!showConsole) setShowConsole(true);
                     break;
+                }
                 case CommandType.MOVE_X: spriteStateRef.current.x += (cmd.params.value || 0); playSoundEffect('move'); break;
                 case CommandType.MOVE_Y: spriteStateRef.current.y -= (cmd.params.value || 0); break;
 
@@ -249,41 +274,100 @@ export const useCodeInterpreter = ({
                     } catch (e) { console.error("Cloud load error", e); }
                     break;
 
+                case CommandType.SET_TITLE:
+                    appStateRef.current.title = cmd.params.text || 'My App';
+                    setAppState({ ...appStateRef.current });
+                    break;
+                case CommandType.SET_BACKGROUND:
+                    appStateRef.current.backgroundColor = cmd.params.color || '#ffffff';
+                    setAppState({ ...appStateRef.current });
+                    break;
+                case CommandType.ADD_DIVIDER:
+                    addAppElement('divider', '');
+                    break;
+                case CommandType.ADD_SPACER:
+                    addAppElement('spacer', String(cmd.params.value || 16), { value: Number(cmd.params.value) || 16 });
+                    break;
+                case CommandType.ADD_PROGRESS:
+                    addAppElement('progress', cmd.params.text || 'Progress', { value: Number(cmd.params.value) || 50 });
+                    break;
+                case CommandType.SPEAK:
+                    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                        try {
+                            window.speechSynthesis.cancel();
+                            const utter = new SpeechSynthesisUtterance(String(cmd.params.text || 'Hello'));
+                            utter.rate = 1.0;
+                            window.speechSynthesis.speak(utter);
+                        } catch {
+                            // speech synthesis blocked or unavailable
+                        }
+                    }
+                    setConsoleLogs(prev => [...prev, `Speak: ${cmd.params.text || 'Hello'}`].slice(-50));
+                    break;
+
                 // --- DATA & MATH ---
-                case CommandType.SET_VAR:
+                case CommandType.SET_VAR: {
                     const varName = cmd.params.varName!;
                     const value = cmd.params.value;
 
                     if (mode === AppMode.APP) {
-                        // Global variable logic
-                        if (varName.startsWith('global_')) {
-                            appStateRef.current.variables[varName] = value;
-                        } else {
-                            // Screen-local variable (scoped to current screen in future, currently shared but good practice to prep)
-                            appStateRef.current.variables[varName] = value;
-                        }
+                        appStateRef.current.variables[varName] = value;
+                    } else if (mode === AppMode.GAME) {
+                        spriteStateRef.current.variables[varName] = value;
+                    } else {
+                        hardwareStateRef.current.variables[varName] = value;
                     }
-                    if (mode === AppMode.GAME) spriteStateRef.current.variables[varName] = value;
                     break;
+                }
 
-                case CommandType.CHANGE_VAR:
+                case CommandType.CHANGE_VAR: {
                     const vName = cmd.params.varName!;
                     const val = Number(cmd.params.value) || 0;
 
                     if (mode === AppMode.APP) {
                         const current = Number(appStateRef.current.variables[vName] || 0);
                         appStateRef.current.variables[vName] = current + val;
-                    }
-                    if (mode === AppMode.GAME) {
+                    } else if (mode === AppMode.GAME) {
                         const current = Number(spriteStateRef.current.variables[vName] || 0);
                         spriteStateRef.current.variables[vName] = current + val;
+                    } else {
+                        const current = Number(hardwareStateRef.current.variables[vName] || 0);
+                        hardwareStateRef.current.variables[vName] = current + val;
                     }
                     break;
+                }
                 case CommandType.CALC_ADD:
+                case CommandType.CALC_SUB:
+                case CommandType.CALC_MUL:
+                case CommandType.CALC_DIV:
+                case CommandType.CALC_MOD:
+                case CommandType.CALC_RANDOM: {
                     const v1 = Number(cmd.params.value) || 0;
                     const v2 = Number(cmd.params.value2) || 0;
-                    if (mode === AppMode.APP) appStateRef.current.variables[cmd.params.varName!] = v1 + v2;
+                    let result = v1 + v2;
+                    if (cmd.type === CommandType.CALC_SUB) result = v1 - v2;
+                    else if (cmd.type === CommandType.CALC_MUL) result = v1 * v2;
+                    else if (cmd.type === CommandType.CALC_DIV) result = v2 !== 0 ? v1 / v2 : 0;
+                    else if (cmd.type === CommandType.CALC_MOD) result = v2 !== 0 ? v1 % v2 : 0;
+                    else if (cmd.type === CommandType.CALC_RANDOM) {
+                        const lo = Math.min(v1, v2);
+                        const hi = Math.max(v1, v2);
+                        result = Math.floor(Math.random() * (hi - lo + 1)) + lo;
+                    }
+                    const targetVar = cmd.params.varName || 'result';
+                    if (mode === AppMode.APP) appStateRef.current.variables[targetVar] = result;
+                    else if (mode === AppMode.GAME) spriteStateRef.current.variables[targetVar] = result;
+                    else hardwareStateRef.current.variables[targetVar] = result;
                     break;
+                }
+                case CommandType.STR_JOIN: {
+                    const joined = `${cmd.params.value ?? ''}${cmd.params.value2 ?? ''}`;
+                    const targetVar = cmd.params.varName || 'text';
+                    if (mode === AppMode.APP) appStateRef.current.variables[targetVar] = joined;
+                    else if (mode === AppMode.GAME) spriteStateRef.current.variables[targetVar] = joined;
+                    else hardwareStateRef.current.variables[targetVar] = joined;
+                    break;
+                }
 
                 case CommandType.LED_ON:
                     hardwareStateRef.current.pins[cmd.params.pin!] = true;
@@ -332,9 +416,23 @@ export const useCodeInterpreter = ({
                     break;
                 case CommandType.PLAY_SOUND: playSpeakerSound(cmd.params.text || 'beep'); break;
                 case CommandType.PLAY_TONE: playTone(cmd.params.duration || 0.5); await wait((cmd.params.duration || 0.5) * 1000); break;
-                case CommandType.SET_LCD:
-                    hardwareStateRef.current.lcdLines[0] = cmd.params.text || 'Hello';
+                case CommandType.SET_LCD: {
+                    const row = cmd.params.row === 1 ? 1 : 0;
+                    const rawLcd = String(cmd.params.text || 'Hello');
+                    const resolvedLcd = rawLcd.replace(/\$\{(\w+)\}/g, (_, k) =>
+                        String(hardwareStateRef.current.variables?.[k] ?? '')
+                    );
+                    const nextLines = [...(hardwareStateRef.current.lcdLines || ['', ''])];
+                    nextLines[row] = resolvedLcd;
+                    hardwareStateRef.current.lcdLines = nextLines;
                     break;
+                }
+                case CommandType.READ_TEMPERATURE: {
+                    const tempVal = Number((22 + Math.random() * 4).toFixed(1));
+                    const varName = cmd.params.varName || 'temp';
+                    hardwareStateRef.current.variables[varName] = tempVal;
+                    break;
+                }
                 case CommandType.CLEAR_LCD:
                     hardwareStateRef.current.lcdLines = ['', ''];
                     break;
@@ -398,6 +496,74 @@ export const useCodeInterpreter = ({
                     break;
 
                 // --- GAME COMMANDS ---
+                case CommandType.GO_TO_XY:
+                    spriteStateRef.current.x = Number(cmd.params.x ?? spriteStateRef.current.x);
+                    spriteStateRef.current.y = Number(cmd.params.y ?? spriteStateRef.current.y);
+                    break;
+                case CommandType.POINT_DIR:
+                    spriteStateRef.current.rotation = Number(cmd.params.value ?? 90);
+                    break;
+                case CommandType.BOUNCE_ON_EDGE: {
+                    if (spriteStateRef.current.x <= 20 || spriteStateRef.current.x >= 380) {
+                        spriteStateRef.current.vx = -(spriteStateRef.current.vx || 4);
+                        spriteStateRef.current.x = Math.max(22, Math.min(378, spriteStateRef.current.x));
+                    }
+                    if (spriteStateRef.current.y <= 20 || spriteStateRef.current.y >= 380) {
+                        spriteStateRef.current.vy = -(spriteStateRef.current.vy || 4);
+                        spriteStateRef.current.y = Math.max(22, Math.min(378, spriteStateRef.current.y));
+                    }
+                    break;
+                }
+                case CommandType.SAY:
+                case CommandType.THINK:
+                    spriteStateRef.current.speech = String(cmd.params.text || 'Hello!');
+                    break;
+                case CommandType.SET_SCENE:
+                    spriteStateRef.current.scene = (cmd.params.text || 'grid') as SpriteState['scene'];
+                    break;
+                case CommandType.SET_WEATHER:
+                    spriteStateRef.current.weather = (cmd.params.text || 'clear') as SpriteState['weather'];
+                    break;
+                case CommandType.SET_EMOJI: {
+                    const requested = String(cmd.params.text || 'robot');
+                    const matched = getSpriteById(requested.toLowerCase());
+                    if (matched) {
+                        spriteStateRef.current.texture = matched.dataUri;
+                        spriteStateRef.current.frames = [];
+                        spriteStateRef.current.currentAnimation = null;
+                        spriteStateRef.current.emoji = '';
+                    } else if (requested.startsWith('data:image/')) {
+                        spriteStateRef.current.texture = requested;
+                        spriteStateRef.current.frames = [];
+                        spriteStateRef.current.currentAnimation = null;
+                    } else {
+                        spriteStateRef.current.texture = generateFallbackSvgSprite(requested);
+                        spriteStateRef.current.frames = [];
+                        spriteStateRef.current.currentAnimation = null;
+                        spriteStateRef.current.emoji = requested;
+                    }
+                    break;
+                }
+                case CommandType.SET_SIZE:
+                    spriteStateRef.current.scale = Math.max(0.2, Math.min(4, (Number(cmd.params.value) || 100) / 100));
+                    break;
+                case CommandType.CHANGE_SIZE:
+                    spriteStateRef.current.scale = Math.max(
+                        0.2,
+                        Math.min(4, (spriteStateRef.current.scale || 1) + (Number(cmd.params.value) || 10) / 100)
+                    );
+                    break;
+                case CommandType.SET_OPACITY: {
+                    const rawOp = Number(cmd.params.value ?? 100);
+                    spriteStateRef.current.opacity = rawOp > 1 ? Math.max(0, Math.min(1, rawOp / 100)) : Math.max(0, Math.min(1, rawOp));
+                    break;
+                }
+                case CommandType.SHOW:
+                    spriteStateRef.current.opacity = 1;
+                    break;
+                case CommandType.HIDE:
+                    spriteStateRef.current.opacity = 0;
+                    break;
                 case CommandType.JUMP:
                     if (!spriteStateRef.current.isJumping) {
                         spriteStateRef.current.vy = -(cmd.params.value || 10);
@@ -726,7 +892,20 @@ export const useCodeInterpreter = ({
 
         if (cond === 'is_touching_edge' || cond === 'touching_edge') {
             const { x, y } = spriteStateRef.current;
-            return x <= 0 || x >= 800 || y <= 0 || y >= 600; // approximation
+            return x <= 20 || x >= 380 || y <= 20 || y >= 380;
+        }
+        if (cond === 'is_pressed' || cond === 'key_is') {
+            const keyName = String(cmd.params.text || cmd.params.value || 'Space');
+            const inputs = inputStateRef?.current || {};
+            return Boolean(inputs[keyName] || inputs[keyName.toLowerCase()] || (keyName.toLowerCase() === 'space' && inputs[' ']));
+        }
+        if (cond === 'is_touching_enemy') {
+            const { x, y, enemies } = spriteStateRef.current;
+            return (enemies || []).some((e) => Math.hypot(e.x - x, e.y - y) < 32);
+        }
+        if (cond === 'is_touching_item') {
+            const { x, y, items } = spriteStateRef.current;
+            return (items || []).some((it) => Math.hypot(it.x - x, it.y - y) < 32);
         }
 
         if (cond.includes('>')) {
@@ -748,17 +927,36 @@ export const useCodeInterpreter = ({
     const runCode = async () => {
         let syncInterval: ReturnType<typeof setInterval> | null = null;
         try {
-            if (isPlaying) return;
+            if (isPlayingRef.current) return;
+            isPlayingRef.current = true;
             setIsPlaying(true);
             stopExecution.current = false;
             setConsoleLogs([]);
             eventBus.clear();
 
-            // Reset state for clean run
+            // Reset runtime state cleanly for each mode
             if (mode === AppMode.APP) {
                 setAppState(prev => ({ ...prev, screens: { [DEFAULT_SCREEN]: [] }, activeScreen: DEFAULT_SCREEN, variables: {} }));
                 appStateRef.current = { ...appStateRef.current, screens: { [DEFAULT_SCREEN]: [] }, activeScreen: DEFAULT_SCREEN, variables: {} };
                 renderingScreen.current = DEFAULT_SCREEN;
+            } else if (mode === AppMode.GAME) {
+                spriteStateRef.current = {
+                    ...spriteStateRef.current,
+                    x: 200,
+                    y: 200,
+                    vx: 0,
+                    vy: 0,
+                    rotation: 0,
+                    isJumping: false,
+                    health: spriteStateRef.current.maxHealth || 100,
+                    score: 0,
+                    speech: null,
+                    projectiles: [],
+                    enemies: [],
+                    items: [],
+                };
+                setSpriteState({ ...spriteStateRef.current });
+                setGameState('playing');
             }
 
             // --- EVENT REGISTRATION ---
@@ -801,14 +999,18 @@ export const useCodeInterpreter = ({
             }
 
             const wait = (ms: number) => new Promise(res => {
-                const timeout = setTimeout(res, ms);
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timeout);
+                    clearInterval(checkStop);
+                    res(null);
+                };
+                const timeout = setTimeout(finish, ms);
                 const checkStop = setInterval(() => {
-                    if (stopExecution.current) {
-                        clearTimeout(timeout);
-                        clearInterval(checkStop);
-                        res(null);
-                    }
-                }, 10);
+                    if (stopExecution.current) finish();
+                }, 15);
             });
 
             // Background state sync
@@ -835,7 +1037,7 @@ export const useCodeInterpreter = ({
                     const start = loopStack.pop();
                     if (start !== undefined) {
                         jumpTable.set(start, i);
-                        jumpTable.set(i, start - 1); // jump to just before loop so condition re-evaluates
+                        jumpTable.set(i, start); // jump directly to loop header so condition re-evaluates cleanly even at index 0
                     }
                 } else if (cmd.type === CommandType.IF) {
                     ifStack.push(i);
@@ -919,6 +1121,7 @@ export const useCodeInterpreter = ({
             console.error("Run Error:", error);
         } finally {
             if (syncInterval) clearInterval(syncInterval);
+            isPlayingRef.current = false;
             setIsPlaying(false);
             setActiveBlockId(null);
             highlightBlockFast(null);
@@ -927,6 +1130,7 @@ export const useCodeInterpreter = ({
 
     const stopCode = () => {
         stopExecution.current = true;
+        isPlayingRef.current = false;
         setIsPlaying(false);
         setIsPaused(false);
         setActiveBlockId(null);

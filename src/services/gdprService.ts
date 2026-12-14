@@ -122,7 +122,10 @@ export const deleteAllData = async (): Promise<void> => {
   const keysToRemove: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && key.startsWith('kidcode_')) {
+    if (
+      key &&
+      (key.startsWith('kidcode_') || key.startsWith('teacher-') || key === 'tutorial_shown')
+    ) {
       keysToRemove.push(key);
     }
   }

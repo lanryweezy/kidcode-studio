@@ -7,6 +7,7 @@ import Stage3D from './Stage3D';
 import AppStage from './AppStage';
 import MinecraftPreview from './game/MinecraftPreview';
 import { captureThumbnail } from '../services/storageService';
+import { useStore } from '../store/useStore';
 
 export interface StageHandle {
     getCanvas: () => HTMLCanvasElement | null;
@@ -158,7 +159,7 @@ const Stage = forwardRef(({
             )}
 
             {mode === AppMode.MINECRAFT && (
-                <MinecraftPreview commands={spriteStateRef.current?.commands || []} />
+                <MinecraftPreview commands={useStore.getState().commands || []} />
             )}
         </div>
     );

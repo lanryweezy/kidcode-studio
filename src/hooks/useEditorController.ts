@@ -39,7 +39,8 @@ export function useEditorController() {
         showLanding, showHome, showGallery, mode, setMode,
         commands, setCommands,
         history, pushHistory, undo, redo,
-        currentProject, setProject, saveStatus, setSaveStatus,
+        currentProject, setProject, updateCurrentProjectMetadata, saveStatus, setSaveStatus,
+        assets,
         hardwareState, updateHardwareState,
         spriteState, updateSpriteState,
         appState, updateAppState,
@@ -121,6 +122,34 @@ export function useEditorController() {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const stageRef = useRef<StageHandle>(null);
     const konamiRef = useRef<string[]>([]);
+    const inputStateRef = useRef<Record<string, boolean>>({});
+
+    const handleGameInput = useCallback((key: string, pressed: boolean) => {
+        inputStateRef.current[key] = pressed;
+        inputStateRef.current[key.toLowerCase()] = pressed;
+        if (!pressed) return;
+        const step = 12;
+        const curr = spriteStateRef.current;
+        if (!curr || useStore.getState().mode !== AppMode.GAME) return;
+        if (key === 'ArrowRight' || key === 'd' || key === 'D' || key === 'right') {
+            curr.x = Math.min((gameCanvasSizeRef.current?.w || 400) - 24, curr.x + step);
+            curr.facing = 'right';
+        } else if (key === 'ArrowLeft' || key === 'a' || key === 'A' || key === 'left') {
+            curr.x = Math.max(24, curr.x - step);
+            curr.facing = 'left';
+        } else if (key === 'ArrowUp' || key === 'w' || key === 'W' || key === 'up') {
+            if (curr.gravity) {
+                curr.vy = -10;
+            } else {
+                curr.y = Math.max(24, curr.y - step);
+            }
+        } else if (key === 'ArrowDown' || key === 's' || key === 'S' || key === 'down') {
+            curr.y = Math.min((gameCanvasSizeRef.current?.h || 400) - 24, curr.y + step);
+        } else if (key === ' ' || key === 'Space' || key === 'jump' || key === 'A') {
+            curr.vy = -11;
+            playSoundEffect('jump');
+        }
+    }, []);
 
     useEffect(() => { hardwareStateRef.current = hardwareState; }, [hardwareState]);
     useEffect(() => { spriteStateRef.current = spriteState; }, [spriteState]);
@@ -137,15 +166,16 @@ export function useEditorController() {
         blockDef?: any;
         dropIndex: number;
     }) => {
+        const liveCommands = useStore.getState().commands;
         pushHistory();
         if (info.type === 'trash' && info.sourceBlockId) {
-            setCommands(commands.filter(c => c.id !== info.sourceBlockId));
+            setCommands(liveCommands.filter(c => c.id !== info.sourceBlockId));
             return;
         }
         if (info.type === 'move' && info.sourceBlockId) {
-            const oldIndex = commands.findIndex(c => c.id === info.sourceBlockId);
+            const oldIndex = liveCommands.findIndex(c => c.id === info.sourceBlockId);
             if (oldIndex === -1) return;
-            const newCmds = [...commands];
+            const newCmds = [...liveCommands];
             const [moved] = newCmds.splice(oldIndex, 1);
             const newIndex = oldIndex < info.dropIndex ? info.dropIndex - 1 : info.dropIndex;
             newCmds.splice(newIndex, 0, moved);
@@ -163,7 +193,7 @@ export function useEditorController() {
             };
             markBlockAsNew(newBlock.id);
 
-            const newCmds = [...commands];
+            const newCmds = [...liveCommands];
             newCmds.splice(info.dropIndex, 0, newBlock);
             setCommands(newCmds);
 
@@ -189,7 +219,7 @@ export function useEditorController() {
         mode, commands, hardwareState, setHardwareState: adaptedSetHardwareState,
         hardwareStateRef, spriteState, setSpriteState: adaptedSetSpriteState,
         spriteStateRef, appState, setAppState: adaptedSetAppState,
-        appStateRef, circuitComponents,
+        appStateRef, circuitComponents, inputStateRef,
     });
 
     const runCode = useCallback(() => {
@@ -206,34 +236,11 @@ export function useEditorController() {
         forceRestart();
     }, [forceRestart]);
 
-    const autoExecuteTimeoutRef = useRef<number | undefined>(undefined);
     const isPlayingRef = useRef(isPlaying);
 
     useEffect(() => {
         isPlayingRef.current = isPlaying;
     }, [isPlaying]);
-
-    useEffect(() => {
-        if (commands.length === 0) return;
-
-        if (autoExecuteTimeoutRef.current) clearTimeout(autoExecuteTimeoutRef.current);
-
-        autoExecuteTimeoutRef.current = window.setTimeout(() => {
-            const doRun = () => {
-                if (isPlayingRef.current) {
-                    stopCode();
-                    setTimeout(doRun, 50);
-                } else {
-                    originalRunCode();
-                }
-            };
-            doRun();
-        }, 500);
-
-        return () => {
-            if (autoExecuteTimeoutRef.current) clearTimeout(autoExecuteTimeoutRef.current);
-        };
-    }, [commands]);
 
     const addXp = useCallback((amount: number, reason: string, icon?: 'star' | 'trophy' | 'trend') => {
         const id = crypto.randomUUID();
@@ -263,27 +270,11 @@ export function useEditorController() {
         setUserProfile(profile);
         const projects = getProjects();
         if (projects.length > 0) {
-            const { profile: updatedProfile, unlocked } = checkAndUnlockBadge('first_steps', 'First Steps', '🏆');
+            const { profile: updatedProfile, unlocked } = checkAndUnlockBadge('first_steps', 'First Steps', 'trophy');
             if (unlocked) setUserProfile(updatedProfile);
         }
-        const undoManager = getUndoManager(useStore);
-        const cleanupKeyboard = undoManager.setupKeyboardShortcuts();
+        getUndoManager(useStore);
         registerBuiltInComponents();
-        const tutorialShown = localStorage.getItem(STORAGE_KEYS.TUTORIAL_SHOWN);
-        if (!tutorialShown) {
-            setTimeout(() => setShowTutorial(true), 2000);
-            localStorage.setItem(STORAGE_KEYS.TUTORIAL_SHOWN, 'true');
-        }
-        const handleTutorialKey = (e: KeyboardEvent) => {
-            if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                const target = e.target as HTMLElement;
-                if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
-                e.preventDefault();
-                setShowTutorial(true);
-            }
-        };
-        window.addEventListener('keydown', handleTutorialKey);
-        return () => { cleanupKeyboard(); window.removeEventListener('keydown', handleTutorialKey); };
     }, []);
 
     const saveCurrentProject = useCallback(async (isAutoSave = false) => {
@@ -293,7 +284,7 @@ export function useEditorController() {
             ...currentProject,
             id: currentProject.id || crypto.randomUUID(),
             lastEdited: Date.now(),
-            data: { commands, hardwareState, spriteState, appState, circuitComponents, wires, pcbColor },
+            data: { commands, hardwareState, spriteState, appState, circuitComponents, wires, pcbColor, assets } as any,
             thumbnail: stageRef.current?.getThumbnail() || undefined,
         };
         try {
@@ -330,10 +321,10 @@ export function useEditorController() {
                 toast('warning', 'Approaching project limit! You can save up to 10 projects.');
             }
         }
-        setProject(updatedProject);
+        updateCurrentProjectMetadata(updatedProject);
         if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
         saveTimeoutRef.current = window.setTimeout(() => setSaveStatus('saved'), 1000);
-    }, [currentProject, commands, hardwareState, spriteState, appState, circuitComponents, wires, pcbColor, setProject, setSaveStatus]);
+    }, [currentProject, commands, hardwareState, spriteState, appState, circuitComponents, wires, pcbColor, assets, updateCurrentProjectMetadata, setSaveStatus]);
 
     useEffect(() => {
         if (currentProject && !showHome) {
@@ -348,14 +339,23 @@ export function useEditorController() {
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [currentProject, saveCurrentProject]);
 
-    const handleUpdateBlock = useCallback((id: string, params: Partial<CommandBlock['params']>) => {
-        const newCommands = [...commands];
+    const handleUpdateBlock = useCallback((id: string, params: Partial<CommandBlock['params']> & { hasBreakpoint?: boolean }) => {
+        const liveCommands = useStore.getState().commands;
+        const newCommands = [...liveCommands];
         const index = newCommands.findIndex(c => c.id === id);
         if (index !== -1) {
-            newCommands[index] = { ...newCommands[index], params: { ...newCommands[index].params, ...params } };
+            const { hasBreakpoint, ...restParams } = params;
+            const nextBlock: CommandBlock = {
+                ...newCommands[index],
+                params: { ...newCommands[index].params, ...restParams },
+            };
+            if (typeof hasBreakpoint === 'boolean') {
+                nextBlock.hasBreakpoint = hasBreakpoint;
+            }
+            newCommands[index] = nextBlock;
             setCommands(newCommands);
         }
-    }, [commands, setCommands]);
+    }, [setCommands]);
 
     const handleDeleteBlock = useCallback((id: string) => {
         pushHistory();
@@ -402,7 +402,22 @@ export function useEditorController() {
 
     const handle3DAssetGenerated = useCallback((voxels: unknown[]) => {
         playSoundEffect('powerup');
-    }, []);
+        if (Array.isArray(voxels) && voxels.length > 0) {
+            const existing = spriteStateRef.current?.objects3d || [];
+            const mapped = voxels.slice(0, 64).map((v: any, idx: number) => ({
+                id: `voxel-${Date.now()}-${idx}`,
+                type: 'box' as const,
+                x: Number(v.x || 0),
+                y: Number(v.y || 0),
+                z: Number(v.z || 0),
+                color: typeof v.color === 'string' ? v.color : '#8b5cf6',
+                scale: 1,
+            }));
+            updateSpriteState({ is3D: true, objects3d: [...existing, ...mapped] as any });
+            setIs3DMode(true);
+            toast('success', `Added ${mapped.length} 3D voxel blocks to your scene!`);
+        }
+    }, [updateSpriteState, setIs3DMode, toast]);
 
     const handleHardwareInput = useCallback((pin: number, value: boolean | { type: string; value: unknown }) => {
         if (typeof value === 'object' && value.type === 'motorLoad') {
@@ -423,31 +438,60 @@ export function useEditorController() {
     }, [hardwareState.pins, updateHardwareState]);
 
     const handleAppendCode = useCallback((newCmds: CommandBlock[]) => {
+        const liveCommands = useStore.getState().commands;
+        const normalized = newCmds.map((c) => ({
+            ...c,
+            id: c.id || crypto.randomUUID(),
+            params: c.params && typeof c.params === 'object' ? c.params : {},
+        }));
         pushHistory();
-        setCommands([...commands, ...newCmds]);
-    }, [commands, pushHistory, setCommands]);
+        setCommands([...liveCommands, ...normalized]);
+    }, [pushHistory, setCommands]);
 
     const handleReplaceCode = useCallback((newCmds: CommandBlock[]) => {
+        if (!Array.isArray(newCmds) || newCmds.length === 0) return;
+        const normalized = newCmds.map((c) => ({
+            ...c,
+            id: crypto.randomUUID(),
+            params: c.params && typeof c.params === 'object' ? c.params : {},
+        }));
         pushHistory();
-        setCommands(newCmds.map(c => ({ ...c, id: crypto.randomUUID() })));
+        setCommands(normalized);
     }, [pushHistory, setCommands]);
 
     const handleGenerateSprite = useCallback(() => {
+        if (!useStore.getState().aiEnabled) {
+            toast('info', 'AI features are turned off in Parental Controls (Settings).');
+            return;
+        }
         setSpritePromptText('');
         setShowSpritePrompt(true);
-    }, []);
+    }, [toast]);
 
     const handleConfirmSprite = useCallback(async () => {
         if (!spritePromptText.trim()) return;
         setShowSpritePrompt(false);
         setLocalIsGeneratingSprite(true);
-        const imgData = await generateSprite(spritePromptText);
-        if (imgData) {
-            updateSpriteState({ texture: imgData, emoji: '' });
-            playSoundEffect('powerup');
+        try {
+            const imgData = await generateSprite(spritePromptText);
+            if (imgData) {
+                updateSpriteState({ texture: imgData, frames: [], currentAnimation: null, emoji: '' });
+                useStore.getState().addAsset({
+                    name: spritePromptText.trim().slice(0, 32),
+                    type: 'image',
+                    url: imgData,
+                });
+                playSoundEffect('powerup');
+                toast('success', `Created crisp SVG sprite for "${spritePromptText.trim()}"!`);
+            } else {
+                toast('warning', 'Could not generate a sprite right now. Try the built-in Vector or Pixel Studio!');
+            }
+        } catch {
+            toast('error', 'Sprite generation failed. You can still pick or draw one in the Sprite Studio.');
+        } finally {
+            setLocalIsGeneratingSprite(false);
         }
-        setLocalIsGeneratingSprite(false);
-    }, [spritePromptText]);
+    }, [spritePromptText, updateSpriteState, toast]);
 
     const handleUpgrade = useCallback((plan: PlanType) => {
         const updated = upgradeUserPlan(plan);
@@ -527,26 +571,34 @@ export function useEditorController() {
                     playSoundEffect('click');
                 }
             }
-            if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
-            if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); redo(); }
+            const isTyping = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable;
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !isTyping) { e.preventDefault(); undo(); }
+            if ((e.ctrlKey || e.metaKey) && e.key === 'y' && !isTyping) { e.preventDefault(); redo(); }
             if ((e.ctrlKey || e.metaKey) && e.key === 'r') { e.preventDefault(); if (isPlaying) stopCode(); else runCode(); }
             if ((e.ctrlKey || e.metaKey) && e.key === 'b') { e.preventDefault(); setLeftPanelWidth((prev: number) => prev === 0 ? 300 : 0); }
-            if (e.key === '?' && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+            if (e.key === '?' && !e.ctrlKey && !e.metaKey && !isTyping) {
                 e.preventDefault();
                 const s = useStore.getState();
                 s.setShowShortcuts(!s.showShortcuts);
             }
-            if (mode === AppMode.GAME && isPlaying) {
-                const s = useStore.getState();
-                if (e.key === 'e' || e.key === 'E') { e.preventDefault(); s.setShowEquipment(!s.showEquipment); }
-                if (e.key === 'c' || e.key === 'C') { e.preventDefault(); s.setShowCrafting(!s.showCrafting); }
-                if (e.key === 't' || e.key === 'T') { e.preventDefault(); s.setShowSkillTree(!s.showSkillTree); }
-                if (e.key === 'g' || e.key === 'G') { e.preventDefault(); s.setShowShopOverlay(!s.showShopOverlay); }
+            if (mode === AppMode.GAME && isPlaying && !isTyping) {
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
+                    handleGameInput(e.key, true);
+                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [currentProject, undo, redo, isPlaying, runCode, stopCode, mode]);
+        const handleKeyUp = (e: KeyboardEvent) => {
+            if (inputStateRef.current[e.key] || inputStateRef.current[e.key.toLowerCase()]) {
+                handleGameInput(e.key, false);
+            }
+        };
+        window.addEventListener('keyup', handleKeyUp);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+        };
+    }, [currentProject, undo, redo, isPlaying, runCode, stopCode, mode, handleGameInput]);
 
     const handleMouseDownLeft = useCallback(() => { isDraggingLeft.current = true; }, []);
     const handleMouseDownRight = useCallback(() => { isDraggingRight.current = true; }, []);
@@ -695,5 +747,7 @@ export function useEditorController() {
         showAddToStudio, setShowAddToStudio,
         setLeftPanelWidth,
         captureScreenshot,
+        handleGameInput,
+        inputStateRef,
     };
 }

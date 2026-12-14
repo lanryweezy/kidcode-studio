@@ -447,7 +447,25 @@ export const ComponentRenderers: React.FC<ComponentRenderersProps> = ({ comp, ha
                 </g>
             )}
 
-            {!comp.type.startsWith('LED') && comp.type !== 'BUTTON' && comp.type !== 'BUTTON_TACTILE' && comp.type !== 'POTENTIOMETER' && comp.type !== 'FAN' && comp.type !== 'ULTRASONIC' && !isMicrocontroller(comp.type) && comp.type !== 'LCD' && comp.type !== 'OLED' && comp.type !== 'SWITCH_TOGGLE' && comp.type !== 'SWITCH_SLIDE' && comp.type !== 'BULB' && comp.type !== 'MOTOR_DC' && comp.type !== 'BUZZER' && comp.type !== 'RESISTOR' && comp.type !== 'BATTERY_9V' && comp.type !== 'BATTERY_AA' && comp.type !== 'SERVO' && comp.type !== 'SERVO_CONTINUOUS' && comp.type !== 'LIGHT_SENSOR' && comp.type !== 'DHT11' && comp.type !== 'DHT22' && comp.type !== 'RELAY' && comp.type !== 'RELAY_MODULE' && comp.type !== 'LASER' && comp.type !== 'LASER_DIODE' && comp.type !== 'PUMP' && comp.type !== 'MOTOR_PUMP' && comp.type !== 'BREADBOARD' && comp.type !== 'MULTIMETER' && comp.type !== 'OSCILLOSCOPE' && comp.type !== 'I2C_SENSOR' && comp.type !== 'SPI_SENSOR' && (
+            {comp.type === 'RGB_LED' && (
+                <g>
+                    <line x1="6" y1="16" x2="6" y2="26" stroke="url(#metal)" strokeWidth="1.5" />
+                    <line x1="10" y1="16" x2="10" y2="28" stroke="url(#metal)" strokeWidth="1.5" />
+                    <line x1="14" y1="16" x2="14" y2="26" stroke="url(#metal)" strokeWidth="1.5" />
+                    <circle
+                        cx="10"
+                        cy="9"
+                        r="8"
+                        className="light-part"
+                        fill={hardwareState.rgbColor || '#ef4444'}
+                        stroke="#334155"
+                        strokeWidth="1.5"
+                    />
+                    <circle cx="8" cy="7" r="3" fill="url(#glass-shine)" />
+                </g>
+            )}
+
+            {!comp.type.startsWith('LED') && comp.type !== 'RGB_LED' && comp.type !== 'BUTTON' && comp.type !== 'BUTTON_TACTILE' && comp.type !== 'POTENTIOMETER' && comp.type !== 'FAN' && comp.type !== 'ULTRASONIC' && !isMicrocontroller(comp.type) && comp.type !== 'LCD' && comp.type !== 'OLED' && comp.type !== 'SWITCH_TOGGLE' && comp.type !== 'SWITCH_SLIDE' && comp.type !== 'BULB' && comp.type !== 'MOTOR_DC' && comp.type !== 'BUZZER' && comp.type !== 'RESISTOR' && comp.type !== 'BATTERY_9V' && comp.type !== 'BATTERY_AA' && comp.type !== 'SERVO' && comp.type !== 'SERVO_CONTINUOUS' && comp.type !== 'LIGHT_SENSOR' && comp.type !== 'DHT11' && comp.type !== 'DHT22' && comp.type !== 'RELAY' && comp.type !== 'RELAY_MODULE' && comp.type !== 'LASER' && comp.type !== 'LASER_DIODE' && comp.type !== 'PUMP' && comp.type !== 'MOTOR_PUMP' && comp.type !== 'BREADBOARD' && comp.type !== 'MULTIMETER' && comp.type !== 'OSCILLOSCOPE' && comp.type !== 'I2C_SENSOR' && comp.type !== 'SPI_SENSOR' && (
                 <g>
                     <rect x="0" y="0" width="20" height="20" rx="2" fill="#334155" />
                     <text x="10" y="12" textAnchor="middle" fontSize="4" fill="white" fontWeight="bold">{comp.type.slice(0, 3)}</text>

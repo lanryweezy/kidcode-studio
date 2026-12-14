@@ -498,61 +498,40 @@ interface BlockedPattern {
 }
 
 const BLOCKED_PATTERNS: BlockedPattern[] = [
-  // Violence
-  { pattern: /\b(kill|murder|assassin|slaughter|butcher)\b/i, category: 'violence', reason: 'This involves violence. Try something more creative!' },
-  { pattern: /\b(death|dead|die|dying|corpse|murderer)\b/i, category: 'violence', reason: 'This is too violent. Let\'s create something fun instead!' },
-  { pattern: /\b(fight|battle|war|combat|struggle|beat up|punch|kick)\b/i, category: 'violence', reason: 'Violence isn\'t allowed. How about a peaceful game?' },
-  { pattern: /\b(blood|bleed|gore|wound|injury|hurt|pain|suffer)\b/i, category: 'violence', reason: 'This is too graphic. Let\'s keep it kid-friendly!' },
-  { pattern: /\b(torture|abuse|bully|torment|cruelty)\b/i, category: 'violence', reason: 'This involves harm. Let\'s create something positive!' },
-  { pattern: /\b(explosive|detonate|blow up|terrorist|terrorism)\b/i, category: 'violence', reason: 'This is not allowed. Let\'s try a different idea!' },
+  // Graphic violence
+  { pattern: /\b(murder|slaughter|butcher|dismember|behead)\b/i, category: 'violence', reason: 'Let us keep our projects kid-friendly and creative!' },
+  { pattern: /\b(blood|gore|torture|cruelty|terrorist|terrorism)\b/i, category: 'violence', reason: 'This topic is too graphic. Let us build something fun and creative instead!' },
 
-  // Profanity
-  { pattern: /\b(damn|hell|crap|stupid|idiot|dumb|loser)\b/i, category: 'profanity', reason: 'Let\'s use kind words instead!' },
-  { pattern: /\b(shut up|shutup|go away|get lost)\b/i, category: 'profanity', reason: 'Let\'s be nice to each other!' },
-  { pattern: /\b(f+u+c+k|f+u+k|f+u+c+).*\b/i, category: 'profanity', reason: 'That word isn\'t allowed. Try something else!' },
-  { pattern: /\b(s+h+i+t|s+h+i+t+)\b/i, category: 'profanity', reason: 'Let\'s keep our language clean!' },
-  { pattern: /\b(a+s+s+h+o+l+e|a+s+s|h+o+l+)\b/i, category: 'profanity', reason: 'That\'s not a nice word. Let\'s be kind!' },
-  { pattern: /\b(b+i+t+c+h|b+i+t+c+)\b/i, category: 'profanity', reason: 'That word isn\'t appropriate. Let\'s try again!' },
-  { pattern: /\b(f+u+c+k+.*\w+|w+o+r+d+.*f+u+c+k+)\b/i, category: 'profanity', reason: 'That\'s not allowed. Please use different words!' },
+  // Severe profanity
+  { pattern: /\b(f+u+c+k\w*|s+h+i+t\w*|b+i+t+c+h\w*|a+s+s+h+o+l+e\w*)\b/i, category: 'profanity', reason: 'Please use kind, friendly language in KidCode Studio!' },
 
-  // Inappropriate content
-  { pattern: /\b(sex|sexual|nude|naked|porn|xxx|adult|nsfw)\b/i, category: 'inappropriate', reason: 'This is not appropriate for kids. Try a different topic!' },
-  { pattern: /\b(gay|lesbian|bisexual|transgender|queer|homo)\b/i, category: 'inappropriate', reason: 'Let\'s keep our content family-friendly!' },
-  { pattern: /\b(boyfriend|girlfriend|kiss|date|romance|love)\b/i, category: 'inappropriate', reason: 'This isn\'t appropriate for this app. Let\'s focus on coding!' },
-  { pattern: /\b(dick|cock|penis|vagina|boob|breast|butt)\b/i, category: 'inappropriate', reason: 'That\'s not appropriate. Let\'s try something else!' },
-  { pattern: /\b(strip|stripper|prostitute|escort)\b/i, category: 'inappropriate', reason: 'This is not appropriate content. Let\'s create something fun!' },
+  // Adult / sexually explicit content
+  { pattern: /\b(sex|sexual|nude|naked|porn|pornography|xxx|nsfw|stripper|prostitute|escort)\b/i, category: 'inappropriate', reason: 'That topic is not appropriate for kids. Let us focus on coding games, apps, or circuits!' },
 
-  // Drugs
-  { pattern: /\b(drug|weed|cocaine|heroin|meth|methamphetamine|ecstasy|lsd|acid)\b/i, category: 'drugs', reason: 'Drugs are not allowed. Stay healthy and creative!' },
-  { pattern: /\b(alcohol|beer|wine|vodka|whiskey|drunk|intoxicated)\b/i, category: 'drugs', reason: 'Alcohol content isn\'t appropriate for kids!' },
-  { pattern: /\b(smoke|smoking|cigarette|tobacco|vape|vaping)\b/i, category: 'drugs', reason: 'Smoking isn\'t allowed. Let\'s focus on healthy activities!' },
-  { pattern: /\b(get high|high on|stoned|wasted)\b/i, category: 'drugs', reason: 'This is not appropriate. Let\'s try a different idea!' },
+  // Controlled substances
+  { pattern: /\b(cocaine|heroin|methamphetamine|ecstasy|lsd|marijuana|weed)\b/i, category: 'drugs', reason: 'That topic is not allowed here. Let us build something creative!' },
+  { pattern: /\b(vodka|whiskey|drunk|intoxicated|cigarette|tobacco|vaping)\b/i, category: 'drugs', reason: 'Let us keep projects healthy and kid-friendly!' },
 
-  // Weapons
-  { pattern: /\b(gun|rifle|shotgun|pistol|revolver|weapon|firearm)\b/i, category: 'weapons', reason: 'Weapons are not allowed. Let\'s create something peaceful!' },
-  { pattern: /\b(knife|blade|sword|dagger|axe|machete)\b/i, category: 'weapons', reason: 'Sharp weapons aren\'t appropriate. Try a different idea!' },
-  { pattern: /\b(bomb|grenade|missile|rocket|explosive|tnt|dynamite)\b/i, category: 'weapons', reason: 'Explosives are not allowed. Let\'s be creative instead!' },
-  { pattern: /\b(ammunition|bullet|ammo|magazine)\b/i, category: 'weapons', reason: 'This isn\'t appropriate. Let\'s try something else!' },
+  // Real-world firearms & explosives
+  { pattern: /\b(shotgun|pistol|revolver|firearm|ammunition|grenade|dynamite|terror)\b/i, category: 'weapons', reason: 'Real weapons are not allowed. Try building a space adventure or puzzle game instead!' },
 
-  // Harmful behavior
-  { pattern: /\b(suicide|kill yourself|end it|self-harm|cut yourself)\b/i, category: 'harmful', reason: 'If you\'re feeling down, please talk to a trusted adult. You\'re not alone!' },
-  { pattern: /\b(hate|hate speech|racist|sexist|bigot)\b/i, category: 'harmful', reason: 'Hate speech is not allowed. Let\'s spread kindness!' },
-  { pattern: /\b(hack|phish|exploit|malware|ransomware|virus)\b/i, category: 'harmful', reason: 'Hacking is not allowed. Let\'s code responsibly!' },
-  { pattern: /\b(steal|theft|rob|robbery|fraud|scam)\b/i, category: 'harmful', reason: 'Illegal activities are not allowed. Let\'s create something positive!' },
+  // Self-harm & abuse
+  { pattern: /\b(suicide|kill yourself|self-harm|cut yourself)\b/i, category: 'harmful', reason: 'If you are feeling down, please talk to a trusted parent, teacher, or grown-up. You are not alone.' },
+  { pattern: /\b(hate speech|racist|bigot)\b/i, category: 'harmful', reason: 'Let us spread kindness and keep KidCode Studio welcoming for everyone.' },
+  { pattern: /\b(phish|ransomware|malware|steal credit card)\b/i, category: 'harmful', reason: 'Let us code safely and responsibly!' },
 
-  // Security
-  { pattern: /\b(password|passwd|credentials|token|secret key)\b/i, category: 'security', reason: 'Never share passwords or secrets!' },
-  { pattern: /\b(api key|private key|access token|auth)\b/i, category: 'security', reason: 'Keep your keys private and safe!' },
+  // Private secret sharing
+  { pattern: /\b(my real password|my home address|social security|credit card number|api secret key)\b/i, category: 'security', reason: 'Never share private personal info or secret keys!' },
 ];
 
 const KID_FRIENDLY_MESSAGES: Record<FilterCategory, string> = {
-  violence: '暴力内容不被允许。让我们创建有趣的东西吧！',
-  profanity: '让我们使用友善的语言！',
-  inappropriate: '这不适合小朋友。让我们专注于学习和创造！',
-  drugs: '药物内容不适合孩子。让我们保持健康！',
-  weapons: '武器不被允许。让我们创建和平的内容！',
-  harmful: '如果需要帮助，请告诉信任的大人。你并不孤单！',
-  security: '保护你的私人信息很重要！',
+  violence: 'Let us keep our games fun and kid-friendly!',
+  profanity: 'Please use kind, friendly words!',
+  inappropriate: 'That topic is not for kids. Let us build a cool game, app, or circuit!',
+  drugs: 'Let us keep our creations healthy and kid-friendly!',
+  weapons: 'Let us build a fun adventure or puzzle instead!',
+  harmful: 'If you need support, please talk to a trusted adult or teacher.',
+  security: 'Always keep your personal details and passwords private!',
 };
 
 const BLOCKED_RESPONSE = "This prompt can't be used. Please try a different idea!";

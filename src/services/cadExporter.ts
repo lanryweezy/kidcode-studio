@@ -268,12 +268,13 @@ export async function exportSTLPerBody(
 
   for (let i = 0; i < objects.length; i++) {
     const obj = objects[i];
-    if (!obj.mesh) continue;
+    const sourceMesh = obj.mesh || (obj.geometry ? new THREE.Mesh(obj.geometry, new THREE.MeshStandardMaterial({ color: (CAD_MATERIALS[obj.materialId as CADMaterialType] || CAD_MATERIALS.PLA).color })) : null);
+    if (!sourceMesh) continue;
 
     onProgress?.((i / objects.length) * 100, `Exporting ${obj.name}...`);
 
     const scene = new THREE.Scene();
-    const clone = obj.mesh.clone();
+    const clone = sourceMesh.clone();
     clone.position.set(obj.position.x, obj.position.y, obj.position.z);
     clone.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
     clone.scale.set(obj.scale.x, obj.scale.y, obj.scale.z);
@@ -420,8 +421,9 @@ export async function exportCADModel(
 
   const scene = new THREE.Scene();
   objects.forEach(obj => {
-    if (obj.mesh) {
-      const clone = obj.mesh.clone();
+    const sourceMesh = obj.mesh || (obj.geometry ? new THREE.Mesh(obj.geometry, new THREE.MeshStandardMaterial({ color: (CAD_MATERIALS[obj.materialId as CADMaterialType] || CAD_MATERIALS.PLA).color })) : null);
+    if (sourceMesh) {
+      const clone = sourceMesh.clone();
       clone.position.set(obj.position.x, obj.position.y, obj.position.z);
       clone.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
       clone.scale.set(obj.scale.x, obj.scale.y, obj.scale.z);
@@ -717,7 +719,8 @@ async function export3MF(
   let baseMaterials = '';
 
   for (const obj of objects) {
-    if (!obj.mesh) continue;
+    const sourceMesh = obj.mesh || (obj.geometry ? new THREE.Mesh(obj.geometry, new THREE.MeshStandardMaterial({ color: (CAD_MATERIALS[obj.materialId as CADMaterialType] || CAD_MATERIALS.PLA).color })) : null);
+    if (!sourceMesh) continue;
 
     const matConfig = CAD_MATERIALS[obj.materialId as CADMaterialType] || CAD_MATERIALS.PLA;
     const colorHex = matConfig.color.replace('#', '');
@@ -728,7 +731,7 @@ async function export3MF(
       materialId++;
     }
 
-    const mesh = obj.mesh.clone();
+    const mesh = sourceMesh.clone();
     mesh.position.set(obj.position.x, obj.position.y, obj.position.z);
     mesh.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
     mesh.scale.set(obj.scale.x, obj.scale.y, obj.scale.z);

@@ -80,6 +80,8 @@ export default function UnifiedDesignStudio({ onClose, onSave, initialData }: Un
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const animFrameRef = useRef<number>(0);
+  const playbackFrameRef = useRef<number>(0);
+  const sceneDataRef = useRef<Scene3DData>(initialData || createDefaultScene());
   const objectMeshesRef = useRef<Map<string, THREE.Object3D>>(new Map());
   const lightMeshesRef = useRef<Map<string, THREE.Light>>(new Map());
   const helpersRef = useRef<Map<string, THREE.Object3D>>(new Map());
@@ -93,6 +95,7 @@ export default function UnifiedDesignStudio({ onClose, onSave, initialData }: Un
 
   const [mode, setMode] = useState<StudioMode>('scene');
   const [sceneData, setSceneData] = useState<Scene3DData>(initialData || createDefaultScene());
+  useEffect(() => { sceneDataRef.current = sceneData; }, [sceneData]);
   const [cadState, setCADState] = useState<CADState>(INITIAL_CAD_STATE);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectedType, setSelectedType] = useState<'object' | 'light' | 'cad' | null>(null);
@@ -260,7 +263,7 @@ export default function UnifiedDesignStudio({ onClose, onSave, initialData }: Un
     camera.position.set(sceneData.camera.position[0], sceneData.camera.position[1], sceneData.camera.position[2]);
     camera.lookAt(sceneData.camera.target[0], sceneData.camera.target[1], sceneData.camera.target[2]);
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -293,7 +296,7 @@ export default function UnifiedDesignStudio({ onClose, onSave, initialData }: Un
     tc.addEventListener('objectChange', () => {
       if (tc.object) {
         const objId = tc.object.name;
-        const obj = sceneData.objects.find((o) => o.id === objId);
+        const obj = sceneDataRef.current.objects.find((o) => o.id === objId);
         if (obj) {
           const pos: [number, number, number] = [
             snapValue(tc.object.position.x),
@@ -812,10 +815,10 @@ export default function UnifiedDesignStudio({ onClose, onSave, initialData }: Un
       }
       setAnimTime(current);
       applyAnimations(current);
-      animFrameRef.current = requestAnimationFrame(tick);
+      playbackFrameRef.current = requestAnimationFrame(tick);
     };
-    animFrameRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(animFrameRef.current);
+    playbackFrameRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(playbackFrameRef.current);
   }, [isPlaying, animLoop, animDuration, sceneData.animations]);
 
   const applyAnimations = useCallback((time: number) => {

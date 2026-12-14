@@ -62,15 +62,19 @@ export const AVAILABLE_BLOCKS: Record<AppMode, BlockDefinition[]> = {
         { type: CommandType.END_IF, label: 'End If', icon: XCircle, defaultParams: {}, color: 'bg-yellow-500', category: 'Control', description: 'End of condition block.' },
         { type: CommandType.REPEAT, label: 'Repeat Loop', icon: Repeat, defaultParams: { value: 3 }, color: 'bg-violet-500', category: 'Control', description: 'Repeat blocks X times.' },
         { type: CommandType.END_REPEAT, label: 'End Loop', icon: XCircle, defaultParams: {}, color: 'bg-violet-500', category: 'Control', description: 'End of loop.' },
+        { type: CommandType.FOREVER, label: 'Forever Loop', icon: RefreshCw, defaultParams: {}, color: 'bg-violet-600', category: 'Control', description: 'Repeat blocks continuously.' },
+        { type: CommandType.END_FOREVER, label: 'End Forever', icon: XCircle, defaultParams: {}, color: 'bg-violet-600', category: 'Control', description: 'End of forever loop.' },
         { type: CommandType.WAIT, label: 'Wait', icon: Clock, defaultParams: { value: 1 }, color: 'bg-slate-400', category: 'Control', description: 'Wait for X seconds.' },
         { type: CommandType.COMMENT, label: 'Note', icon: StickyNote, defaultParams: { text: '' }, color: 'bg-yellow-200', category: 'Other', description: 'Add a comment.' },
     ],
     [AppMode.GAME]: [
         // --- CONTROL ---
         { type: CommandType.REPEAT, label: 'Repeat', icon: Repeat, defaultParams: { value: 10 }, color: 'bg-violet-500', category: 'Control', description: 'Repeat actions multiple times.' },
+        { type: CommandType.END_REPEAT, label: 'End Repeat', icon: XCircle, defaultParams: {}, color: 'bg-violet-500', category: 'Control', description: 'End of repeat loop.' },
+        { type: CommandType.FOREVER, label: 'Forever', icon: RefreshCw, defaultParams: {}, color: 'bg-violet-600', category: 'Control', description: 'Keep repeating while the game runs.' },
+        { type: CommandType.END_FOREVER, label: 'End Forever', icon: XCircle, defaultParams: {}, color: 'bg-violet-600', category: 'Control', description: 'End of forever loop.' },
         { type: CommandType.SAVE_GAME, label: 'Save Game', icon: Save, defaultParams: { text: 'slot1' }, color: 'bg-emerald-600', category: 'Control', description: 'Save progress locally.' },
         { type: CommandType.LOAD_GAME, label: 'Load Game', icon: Download, defaultParams: { text: 'slot1' }, color: 'bg-emerald-500', category: 'Control', description: 'Load saved progress.' },
-        { type: CommandType.END_REPEAT, label: 'End Repeat', icon: XCircle, defaultParams: {}, color: 'bg-violet-500', category: 'Control', description: 'End of repeat loop.' },
         { type: CommandType.IF, label: 'If', icon: GitBranch, defaultParams: { condition: 'IS_TOUCHING_EDGE' }, color: 'bg-yellow-500', category: 'Control', description: 'Check a condition.' },
         { type: CommandType.ELSE, label: 'Else', icon: Split, defaultParams: {}, color: 'bg-yellow-500', category: 'Control', description: 'Run if condition is false.' },
         { type: CommandType.END_IF, label: 'End If', icon: XCircle, defaultParams: {}, color: 'bg-yellow-500', category: 'Control', description: 'End of check.' },
@@ -79,6 +83,7 @@ export const AVAILABLE_BLOCKS: Record<AppMode, BlockDefinition[]> = {
         // --- MOVEMENT ---
         { type: CommandType.MOVE_X, label: 'Move X', icon: ArrowRight, defaultParams: { value: 10 }, color: 'bg-blue-500', category: 'Motion', description: 'Move left or right.' },
         { type: CommandType.MOVE_Y, label: 'Move Y', icon: ArrowUp, defaultParams: { value: 10 }, color: 'bg-blue-500', category: 'Motion', description: 'Move up or down.' },
+        { type: CommandType.GO_TO_XY, label: 'Go To X, Y', icon: Target, defaultParams: { x: 200, y: 200 }, color: 'bg-blue-600', category: 'Motion', description: 'Jump directly to X and Y.' },
         { type: CommandType.JUMP, label: 'Jump', icon: ArrowUpCircle, defaultParams: { value: 15 }, color: 'bg-blue-600', category: 'Motion', description: 'Make character jump.' },
         { type: CommandType.SET_GRAVITY, label: 'Set Gravity', icon: ArrowBigUp, defaultParams: { condition: 'true' }, color: 'bg-blue-700', category: 'Motion', description: 'Enable falling physics.' },
         { type: CommandType.BOUNCE_ON_EDGE, label: 'Bounce on Edge', icon: RefreshCw, defaultParams: {}, color: 'bg-blue-400', category: 'Motion', description: 'Bounce off screen edges.' },
@@ -95,7 +100,9 @@ export const AVAILABLE_BLOCKS: Record<AppMode, BlockDefinition[]> = {
         { type: CommandType.SAY, label: 'Say', icon: MessageSquare, defaultParams: { text: 'Hello!' }, color: 'bg-purple-500', category: 'Looks', description: 'Show a speech bubble.' },
         { type: CommandType.SET_SCENE, label: 'Set Scene', icon: Image, defaultParams: { text: 'grid' }, color: 'bg-purple-500', category: 'Looks', description: 'Change the background.' },
         { type: CommandType.SET_WEATHER, label: 'Set Weather', icon: CloudRain, defaultParams: { text: 'rain' }, color: 'bg-blue-400', category: 'Looks', description: 'Make it rain or snow.' },
-        { type: CommandType.SET_EMOJI, label: 'Set Character', icon: User, defaultParams: { text: '🤖' }, color: 'bg-purple-600', category: 'Looks', description: 'Change your avatar.' },
+        { type: CommandType.SET_EMOJI, label: 'Set Character', icon: User, defaultParams: { text: 'robot' }, color: 'bg-purple-600', category: 'Looks', description: 'Change your character sprite.' },
+        { type: CommandType.SHOW, label: 'Show Sprite', icon: Eye, defaultParams: {}, color: 'bg-purple-500', category: 'Looks', description: 'Make character visible.' },
+        { type: CommandType.HIDE, label: 'Hide Sprite', icon: Eye, defaultParams: {}, color: 'bg-purple-700', category: 'Looks', description: 'Hide character.' },
         { type: CommandType.SET_CAMERA, label: 'Camera Follow', icon: Video, defaultParams: { condition: 'true' }, color: 'bg-slate-600', category: 'Looks', description: 'Make camera follow player.' },
         { type: CommandType.SHAKE_CAMERA, label: 'Shake Camera', icon: Activity, defaultParams: { value: 0.5 }, color: 'bg-orange-500', category: 'Looks', description: 'Shake the screen.' },
         { type: CommandType.SET_SIZE, label: 'Set Size %', icon: ZoomIn, defaultParams: { value: 100 }, color: 'bg-purple-400', category: 'Looks', description: 'Set character size.' },
@@ -104,9 +111,9 @@ export const AVAILABLE_BLOCKS: Record<AppMode, BlockDefinition[]> = {
         { type: CommandType.PLAY_ANIMATION, label: 'Play Animation', icon: Film, defaultParams: { text: 'walk' }, color: 'bg-purple-600', category: 'Looks', description: 'Play a named animation.' },
 
         // --- ACTIONS ---
-        { type: CommandType.SHOOT, label: 'Shoot', icon: Crosshair, defaultParams: { text: '⚡' }, color: 'bg-red-500', category: 'Actions', description: 'Fire a projectile.' },
-        { type: CommandType.SPAWN_ENEMY, label: 'Spawn Enemy', icon: Ghost, defaultParams: { text: '👾' }, color: 'bg-red-600', category: 'Actions', description: 'Create a bad guy.' },
-        { type: CommandType.SPAWN_ITEM, label: 'Spawn Item', icon: Coins, defaultParams: { text: '💎' }, color: 'bg-yellow-500', category: 'Actions', description: 'Create a collectable.' },
+        { type: CommandType.SHOOT, label: 'Shoot', icon: Crosshair, defaultParams: { text: 'bolt' }, color: 'bg-red-500', category: 'Actions', description: 'Fire a projectile.' },
+        { type: CommandType.SPAWN_ENEMY, label: 'Spawn Enemy', icon: Ghost, defaultParams: { text: 'slime' }, color: 'bg-red-600', category: 'Actions', description: 'Create an enemy.' },
+        { type: CommandType.SPAWN_ITEM, label: 'Spawn Item', icon: Coins, defaultParams: { text: 'gem' }, color: 'bg-yellow-500', category: 'Actions', description: 'Create a collectible.' },
         { type: CommandType.SPAWN_PARTICLES, label: 'Explosion', icon: Sparkles, defaultParams: { value: 10 }, color: 'bg-orange-500', category: 'Actions', description: 'Make cool effects.' },
         { type: CommandType.NPC_TALK, label: 'NPC Chat', icon: MessageSquare, defaultParams: { text: 'Guard', message: 'Stop right there!' }, color: 'bg-indigo-600', category: 'Actions', description: 'Open an AI dialogue box.' },
         { type: CommandType.CREATE_CLONE, label: 'Clone Self', icon: Copy, defaultParams: {}, color: 'bg-orange-400', category: 'Actions', description: 'Make a copy of player.' },
@@ -231,6 +238,15 @@ export const AVAILABLE_BLOCKS: Record<AppMode, BlockDefinition[]> = {
         { type: CommandType.ENABLE_PHYSICS_3D, label: '3D Physics', icon: Zap, defaultParams: { condition: 'true' }, color: 'bg-orange-600', category: '3D', description: 'Turn on 3D gravity.' },
     ],
     [AppMode.HARDWARE]: [
+        // --- CONTROL ---
+        { type: CommandType.FOREVER, label: 'Forever Loop', icon: RefreshCw, defaultParams: {}, color: 'bg-violet-600', category: 'Control', description: 'Run circuit logic continuously.' },
+        { type: CommandType.END_FOREVER, label: 'End Forever', icon: XCircle, defaultParams: {}, color: 'bg-violet-600', category: 'Control', description: 'End of forever loop.' },
+        { type: CommandType.REPEAT, label: 'Repeat', icon: Repeat, defaultParams: { value: 5 }, color: 'bg-violet-500', category: 'Control', description: 'Repeat blocks N times.' },
+        { type: CommandType.END_REPEAT, label: 'End Repeat', icon: XCircle, defaultParams: {}, color: 'bg-violet-500', category: 'Control', description: 'End of repeat loop.' },
+        { type: CommandType.IF, label: 'If Condition', icon: GitBranch, defaultParams: { condition: 'true' }, color: 'bg-yellow-500', category: 'Control', description: 'Check a sensor or variable.' },
+        { type: CommandType.ELSE, label: 'Else', icon: Split, defaultParams: {}, color: 'bg-yellow-500', category: 'Control', description: 'Run when condition is false.' },
+        { type: CommandType.END_IF, label: 'End If', icon: XCircle, defaultParams: {}, color: 'bg-yellow-500', category: 'Control', description: 'End of condition block.' },
+        { type: CommandType.WAIT, label: 'Wait', icon: Clock, defaultParams: { value: 0.5 }, color: 'bg-slate-400', category: 'Control', description: 'Pause for seconds.' },
 
         // --- OUTPUT ---
         { type: CommandType.LED_ON, label: 'LED On', icon: Lightbulb, defaultParams: { pin: 0 }, color: 'bg-blue-500', category: 'Output', description: 'Turn light on.' },

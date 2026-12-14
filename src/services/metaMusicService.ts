@@ -68,14 +68,14 @@ export const generateMusic = async (
       const timeoutId = setTimeout(() => controller.abort(), 120000); // 120s timeout
 
       try {
-        // Query Hugging Face Inference API via proxy
         const response = await fetch(`/api/hf?model=${encodeURIComponent(model)}`, {
           method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
           body: JSON.stringify({
             inputs: options.prompt,
             parameters: {
-              duration: duration / 1000, // Convert to seconds
+              duration,
               temperature: options.temperature || 1.0,
               top_p: options.topP || 0.9,
               guidance_scale: options.guidanceScale || 3.0,
@@ -84,12 +84,11 @@ export const generateMusic = async (
           })
         });
 
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          // 🤖 Astra: [AI quality improvement]
-          // Attach HTTP status to Error object so retry wrappers can correctly classify 429/5xx errors.
+        const contentType = response.headers.get('content-type') || '';
+        if (!response.ok || contentType.includes('text/html') || contentType.includes('application/json')) {
+          const errorData = contentType.includes('json') ? await response.json().catch(() => ({})) : {};
           const error = new Error(`MusicGen API error: ${errorData.error || response.statusText}`) as Error & { status?: number };
-          error.status = response.status;
+          error.status = response.status === 200 ? 503 : response.status;
           throw error;
         }
 

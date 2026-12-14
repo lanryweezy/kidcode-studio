@@ -381,23 +381,45 @@ export function drawPlayer(
     ctx.save();
     ctx.translate(current.x, current.y);
 
-    const sx = squash > 0 ? 1 + squash * 0.15 : 1;
-    const sy = squash > 0 ? 1 - squash * 0.1 : 1;
-    ctx.scale(sx, sy);
+    const baseScale = typeof current.scale === 'number' && current.scale > 0 ? current.scale : 1;
+    const sx = (squash > 0 ? 1 + squash * 0.15 : 1) * baseScale;
+    const sy = (squash > 0 ? 1 - squash * 0.1 : 1) * baseScale;
+    ctx.scale(current.facing === 'left' ? -sx : sx, sy);
+
+    const rawOpacity = typeof current.opacity === 'number' ? current.opacity : 1;
+    ctx.globalAlpha = rawOpacity > 1 ? Math.max(0, Math.min(1, rawOpacity / 100)) : Math.max(0, Math.min(1, rawOpacity));
 
     const rotTarget = (current.rotation || 0) * Math.PI / 180;
-    const rotSmooth = rotTarget;
-    ctx.rotate(rotSmooth);
+    ctx.rotate(rotTarget);
 
     if (textureImg && textureImg.complete && textureImg.naturalWidth > 0) {
-        ctx.drawImage(textureImg, -20, -20, 40, 40);
+        const aspect = textureImg.naturalWidth / Math.max(1, textureImg.naturalHeight);
+        const drawW = aspect >= 1 ? 42 : 42 * aspect;
+        const drawH = aspect >= 1 ? 42 / aspect : 42;
+        ctx.imageSmoothingEnabled = !textureImg.src.startsWith('data:image/png');
+        ctx.drawImage(textureImg, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.imageSmoothingEnabled = true;
     } else {
         const breathe = isIdle ? Math.sin(time * 0.003) * 0.03 : 0;
         ctx.scale(1 + breathe, 1 - breathe * 0.5);
-        ctx.font = '36px Arial';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(current.emoji || '🧑', 0, 0);
+        // Clean geometric fallback sprite if no texture loaded yet
+        ctx.fillStyle = '#7c3aed';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-16, -16, 32, 32, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-5, -4, 3.5, 0, Math.PI * 2);
+        ctx.arc(5, -4, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-4.5, -4, 1.8, 0, Math.PI * 2);
+        ctx.arc(5.5, -4, 1.8, 0, Math.PI * 2);
+        ctx.fill();
     }
 
     if (current.powerups?.shield) {
@@ -409,6 +431,30 @@ export function drawPlayer(
     }
 
     ctx.restore();
+
+    // Render speech bubble if active
+    if (current.speech) {
+        ctx.save();
+        ctx.font = 'bold 12px Fredoka, sans-serif';
+        const text = String(current.speech);
+        const metrics = ctx.measureText(text);
+        const bw = Math.min(200, metrics.width + 20);
+        const bh = 28;
+        const bx = Math.max(8, Math.min(392 - bw, current.x - bw / 2));
+        const by = Math.max(8, current.y - 54);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text.slice(0, 32), bx + bw / 2, by + bh / 2);
+        ctx.restore();
+    }
 }
 
 export function drawHUD(

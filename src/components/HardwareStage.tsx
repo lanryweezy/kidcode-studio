@@ -167,7 +167,7 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
                 if (comp.type === 'RGB_LED') {
                     const lightCircle = el.querySelector('.light-part') as SVGCircleElement;
                     if (lightCircle) {
-                        lightCircle.setAttribute('fill', state.rgbLedColor || '#FF0000');
+                        lightCircle.setAttribute('fill', state.rgbColor || (state as any).rgbLedColor || '#FF0000');
                     }
                 }
 
@@ -184,12 +184,12 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
                 if (comp.type === 'SERVO') {
                     const arm = el.querySelector('.servo-arm');
                     if (arm) {
-                        arm.setAttribute('transform', `rotate(${state.servoAngle} 10 10)`);
+                        arm.setAttribute('transform', `rotate(${state.servoAngle} 10 8)`);
                     }
                 }
 
                 if (comp.type === 'LASER' || comp.type === 'LASER_DIODE') {
-                    const isOn = state.pins[comp.pin];
+                    const isOn = Boolean(state.laserActive || state.pins[comp.pin]);
                     const beam = el.querySelector('.laser-beam');
                     if (beam) {
                         beam.setAttribute('opacity', isOn ? '0.8' : '0');
@@ -197,7 +197,7 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
                 }
 
                 if (comp.type === 'RELAY' || comp.type === 'RELAY_MODULE') {
-                    const isOn = state.pins[comp.pin];
+                    const isOn = Boolean(state.relayState || state.pins[comp.pin]);
                     const led = el.querySelector('.relay-led');
                     if (led) {
                         led.setAttribute('fill', isOn ? '#22c55e' : '#064e3b');
@@ -250,7 +250,7 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
 
                         const currentRot = Number(shaft.getAttribute('data-rotation') || 0);
                         const newRot = (currentRot + speed) % 360;
-                        shaft.setAttribute('transform', `rotate(${newRot} 10 10)`);
+                        shaft.setAttribute('transform', `rotate(${newRot} 10 -7)`);
                         shaft.setAttribute('data-rotation', String(newRot));
                     }
                 }
@@ -272,10 +272,12 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
     const handleCompDragMove = (e: React.PointerEvent) => {
         if (!draggingCompId || !svgRef.current) return;
         const svgRect = svgRef.current.getBoundingClientRect();
-        const rawX = e.clientX - svgRect.left - dragOffset.current.x;
-        const rawY = e.clientY - svgRect.top - dragOffset.current.y;
+        const scaleX = 300 / Math.max(1, svgRect.width);
+        const scaleY = 400 / Math.max(1, svgRect.height);
+        const rawX = (e.clientX - svgRect.left) * scaleX - dragOffset.current.x;
+        const rawY = (e.clientY - svgRect.top) * scaleY - dragOffset.current.y;
         const snap = (val: number) => Math.round(val / 20) * 20;
-        setLocalComponents(prev => prev.map(c => c.id === draggingCompId ? { ...c, x: Math.max(0, Math.min(300, snap(rawX))), y: Math.max(0, Math.min(400, snap(rawY))) } : c));
+        setLocalComponents(prev => prev.map(c => c.id === draggingCompId ? { ...c, x: Math.max(10, Math.min(280, snap(rawX))), y: Math.max(10, Math.min(380, snap(rawY))) } : c));
     };
 
     const handleDragEnd = (e: React.PointerEvent) => {
@@ -297,7 +299,29 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
     };
 
     return (
-        <div className="relative w-[300px] h-[400px] border-4 border-slate-700 bg-slate-800 rounded-xl shadow-2xl overflow-hidden select-none" ref={svgRef as any} onPointerMove={handleCompDragMove} onPointerUp={handleDragEnd} onDrop={(e) => { e.preventDefault(); try { const raw = e.dataTransfer.getData('application/json'); if (!raw) return; const tool = JSON.parse(raw); if (tool && tool.type) { onCircuitUpdate([...circuitComponents, { id: crypto.randomUUID(), type: tool.type, x: 150, y: 280, pin: tool.defaultPin || 0, rotation: 0 }]); playSoundEffect('click'); } } catch (e) { void 0; } }} onDragOver={(e) => e.preventDefault()}>
+        <div
+            className="relative w-[300px] h-[400px] border-4 border-slate-700 bg-slate-800 rounded-xl shadow-2xl overflow-hidden select-none"
+            onPointerMove={handleCompDragMove}
+            onPointerUp={handleDragEnd}
+            onDrop={(e) => {
+                e.preventDefault();
+                try {
+                    const raw = e.dataTransfer.getData('application/json');
+                    if (!raw) return;
+                    const tool = JSON.parse(raw);
+                    if (tool && tool.type) {
+                        const rect = svgRef.current?.getBoundingClientRect();
+                        const dropX = rect ? Math.max(20, Math.min(270, Math.round(((e.clientX - rect.left) * (300 / rect.width)) / 20) * 20)) : 150;
+                        const dropY = rect ? Math.max(20, Math.min(370, Math.round(((e.clientY - rect.top) * (400 / rect.height)) / 20) * 20)) : 280;
+                        onCircuitUpdate([...circuitComponents, { id: crypto.randomUUID(), type: tool.type, x: dropX, y: dropY, pin: tool.defaultPin || 0, rotation: 0 }]);
+                        playSoundEffect('click');
+                    }
+                } catch {
+                    void 0;
+                }
+            }}
+            onDragOver={(e) => e.preventDefault()}
+        >
 
             <div className="absolute top-2 right-2 z-50">
                 <button
@@ -308,7 +332,7 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
                 </button>
             </div>
 
-            <svg width="100%" height="100%" viewBox="0 0 300 400" className="w-full h-full pointer-events-auto">
+            <svg ref={svgRef as any} width="100%" height="100%" viewBox="0 0 300 400" className="w-full h-full pointer-events-auto">
                 <defs>
                     <pattern id="pcb-grid" width="20" height="20" patternUnits="userSpaceOnUse">
                         <circle cx="2" cy="2" r="1.2" fill="rgba(0,0,0,0.1)" />
@@ -361,11 +385,9 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
 
                 {/* Empty State - No Components */}
                 {localComponents.length === 0 && (
-                    <g transform="translate(150, 200)" className="pointer-events-none">
-                        <Cpu size={32} className="text-white/20 mx-auto mb-3" />
-                        <text x="0" y="45" textAnchor="middle" fontSize="8" fill="rgba(255,255,255,0.4)" fontWeight="bold">No Components Yet</text>
-                        <text x="0" y="60" textAnchor="middle" fontSize="5" fill="rgba(255,255,255,0.25)">Drag parts from the sidebar</text>
-                        <ArrowDown size={16} className="text-white/20 mx-auto mt-2" />
+                    <g transform="translate(150, 315)" className="pointer-events-none">
+                        <text x="0" y="0" textAnchor="middle" fontSize="9" fill="rgba(255,255,255,0.75)" fontWeight="bold">Workbench Ready</text>
+                        <text x="0" y="14" textAnchor="middle" fontSize="6" fill="rgba(255,255,255,0.5)">Click or drag parts from Circuit Parts</text>
                     </g>
                 )}
 
@@ -406,7 +428,27 @@ const HardwareStage: React.FC<HardwareStageProps> = React.memo(({
                 </g>
 
                 {localComponents.map((comp: any) => (
-                    <g key={comp.id} transform={`translate(${comp.x}, ${comp.y}) rotate(${comp.rotation || 0} 10 10)`} filter="url(#comp-shadow)" ref={(el) => { if (el) componentRefs.current.set(comp.id, el); else componentRefs.current.delete(comp.id); }} onPointerDown={(e) => { e.stopPropagation(); setDraggingCompId(comp.id); dragOffset.current = { x: e.nativeEvent.offsetX - comp.x, y: e.nativeEvent.offsetY - comp.y }; (e.target as Element).setPointerCapture(e.pointerId); }} onContextMenu={(e) => handleContextMenu(e, comp.id)} className="cursor-grab active:cursor-grabbing hover:scale-105 transition-transform">
+                    <g
+                        key={comp.id}
+                        transform={`translate(${comp.x}, ${comp.y}) rotate(${comp.rotation || 0} 10 10)`}
+                        filter="url(#comp-shadow)"
+                        ref={(el) => { if (el) componentRefs.current.set(comp.id, el); else componentRefs.current.delete(comp.id); }}
+                        onPointerDown={(e) => {
+                            e.stopPropagation();
+                            setDraggingCompId(comp.id);
+                            const rect = svgRef.current?.getBoundingClientRect();
+                            if (rect) {
+                                const px = (e.clientX - rect.left) * (300 / Math.max(1, rect.width));
+                                const py = (e.clientY - rect.top) * (400 / Math.max(1, rect.height));
+                                dragOffset.current = { x: px - comp.x, y: py - comp.y };
+                            } else {
+                                dragOffset.current = { x: 10, y: 10 };
+                            }
+                            (e.target as Element).setPointerCapture(e.pointerId);
+                        }}
+                        onContextMenu={(e) => handleContextMenu(e, comp.id)}
+                        className="cursor-grab active:cursor-grabbing"
+                    >
                         <ComponentRenderers comp={comp} hardwareState={hardwareState} onHardwareInput={onHardwareInput} />
                     </g>
                 ))}

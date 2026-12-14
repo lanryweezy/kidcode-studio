@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@config "../tailwind.config.js";
 
 /* KidCode Studio — Global Styles & Utilities */
 
@@ -64,22 +65,16 @@ a:focus:not(:focus-visible) {
 }
 
 /* ─── Touch Accessibility ─── */
-button,
-a,
-input,
-select,
-textarea,
-[role="button"],
-[role="tab"],
-[role="menuitem"],
-[tabindex] {
-  min-height: 44px;
-  min-width: 44px;
+@media (pointer: coarse) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 .touch-target {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 40px;
+  min-width: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

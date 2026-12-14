@@ -23,6 +23,16 @@ const AnimationSequencer: React.FC = () => {
     }
   };
 
+  const handleDeleteAnimation = (name: string) => {
+    const next = { ...animations };
+    delete next[name];
+    updateSpriteState({ animations: next });
+    if (selectedAnim === name) {
+      const remaining = Object.keys(next);
+      setSelectedAnim(remaining.length > 0 ? remaining[0] : null);
+    }
+  };
+
   const handleToggleFrame = (frameIndex: number) => {
     if (!selectedAnim) return;
     const currentFrames = animations[selectedAnim] || [];
@@ -31,7 +41,7 @@ const AnimationSequencer: React.FC = () => {
       : [...currentFrames, frameIndex];
     
     updateSpriteState({
-      animations: { ...animations, [selectedAnim]: newFrames.sort((a,b) => a-b) }
+      animations: { ...animations, [selectedAnim]: newFrames }
     });
   };
 
@@ -45,13 +55,21 @@ const AnimationSequencer: React.FC = () => {
         {/* Animation List */}
         <div className="w-40 flex flex-col gap-2">
           {Object.keys(animations || {}).map(name => (
-            <button 
-              key={name}
-              onClick={() => setSelectedAnim(name)}
-              className={`w-full p-2 text-left text-sm font-bold rounded-lg transition-all ${selectedAnim === name ? 'bg-violet-500 text-white shadow' : 'bg-white hover:bg-slate-200'}`}
-            >
-              {name}
-            </button>
+            <div key={name} className="flex items-center gap-1">
+              <button
+                onClick={() => setSelectedAnim(name)}
+                className={`flex-1 p-2 text-left text-xs font-bold rounded-lg transition-all truncate ${selectedAnim === name ? 'bg-violet-600 text-white shadow' : 'bg-white hover:bg-slate-200 text-slate-700'}`}
+              >
+                {name}
+              </button>
+              <button
+                onClick={() => handleDeleteAnimation(name)}
+                aria-label={`Delete ${name} animation`}
+                className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
           ))}
           {isAdding ? (
               <div className="flex gap-1">
@@ -65,7 +83,7 @@ const AnimationSequencer: React.FC = () => {
                   <button onClick={() => setIsAdding(false)} className="p-2 bg-red-500 text-white rounded-lg"><X size={16}/></button>
               </div>
           ) : (
-             <button onClick={() => setIsAdding(true)} className="w-full p-2 text-sm font-bold rounded-lg border-2 border-dashed border-slate-300 text-slate-500 hover:bg-white:bg-slate-800">
+             <button onClick={() => setIsAdding(true)} className="w-full p-2 text-xs font-bold rounded-lg border-2 border-dashed border-slate-300 text-slate-500 hover:bg-white transition-colors">
                 <Plus size={14} className="inline mr-1" /> New Anim
             </button>
           )}

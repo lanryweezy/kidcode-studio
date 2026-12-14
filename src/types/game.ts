@@ -67,6 +67,7 @@ export interface SpriteState {
   y: number;
   z: number;
   rotation: number;
+  facing?: 'left' | 'right';
   scaleX?: number;
   scaleY?: number;
   rotationX: number;

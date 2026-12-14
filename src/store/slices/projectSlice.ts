@@ -45,6 +45,8 @@ export interface ProjectSlice {
 
     // Actions
     setProject: (project: any) => void;
+    renameProject: (name: string) => void;
+    updateCurrentProjectMetadata: (project: any) => void;
     setCommands: (commands: CommandBlock[]) => void;
     updateHardwareState: (state: Partial<HardwareState>) => void;
     updateSpriteState: (state: Partial<SpriteState>) => void;
@@ -54,6 +56,7 @@ export interface ProjectSlice {
     setPcbColor: (color: string) => void;
     setSaveStatus: (status: 'saved' | 'saving' | 'unsaved') => void;
     addAsset: (asset: { name: string, type: 'image' | 'model', url: string }) => void;
+    removeAsset: (id: string) => void;
     addPlugin: (name: string, elements: AppElement[]) => void;
     setAdvancedPhysics: (advanced: boolean) => void;
 
@@ -90,17 +93,44 @@ export const createProjectSlice: StateCreator<StoreState, [], [], ProjectSlice> 
     plugins: {},
     versionHistory: [],
 
-    setProject: (project) => set({
+    setProject: (project) => {
+        const rawHw = project?.data?.hardwareState || INITIAL_HARDWARE_STATE;
+        const normalizedReadings = rawHw.sensorReadings instanceof Map
+            ? rawHw.sensorReadings
+            : new Map<string, number>(
+                rawHw.sensorReadings && typeof rawHw.sensorReadings === 'object'
+                    ? Object.entries(rawHw.sensorReadings).map(([k, v]) => [k, Number(v) || 0])
+                    : []
+            );
+        set({
+            currentProject: project,
+            commands: Array.isArray(project?.data?.commands) ? project.data.commands : [],
+            hardwareState: { ...INITIAL_HARDWARE_STATE, ...rawHw, sensorReadings: normalizedReadings },
+            spriteState: { ...INITIAL_SPRITE_STATE, ...(project?.data?.spriteState || {}) },
+            appState: { ...INITIAL_APP_STATE, ...(project?.data?.appState || {}) },
+            circuitComponents: Array.isArray(project?.data?.circuitComponents) ? project.data.circuitComponents : [],
+            wires: Array.isArray(project?.data?.wires) ? project.data.wires : [],
+            pcbColor: project?.data?.pcbColor || '#059669',
+            assets: Array.isArray(project?.data?.assets) ? project.data.assets : [],
+            mode: project.mode,
+            history: [],
+            redoStack: [],
+            showLanding: false,
+            showHome: false,
+            showGallery: false,
+            saveStatus: 'saved'
+        });
+    },
+
+    renameProject: (name) => set((state) => ({
+        currentProject: state.currentProject
+            ? { ...state.currentProject, name }
+            : state.currentProject,
+        saveStatus: 'unsaved'
+    })),
+
+    updateCurrentProjectMetadata: (project) => set({
         currentProject: project,
-        commands: project.data.commands,
-        hardwareState: project.data.hardwareState,
-        spriteState: project.data.spriteState,
-        appState: project.data.appState,
-        circuitComponents: project.data.circuitComponents,
-        pcbColor: project.data.pcbColor,
-        mode: project.mode,
-        showHome: false,
-        showGallery: false,
         saveStatus: 'saved'
     }),
 
@@ -123,7 +153,12 @@ export const createProjectSlice: StateCreator<StoreState, [], [], ProjectSlice> 
     setPcbColor: (pcbColor) => set({ pcbColor, saveStatus: 'unsaved' }),
     setSaveStatus: (saveStatus) => set({ saveStatus }),
     addAsset: (asset) => set((state) => ({
-        assets: [{ ...asset, id: crypto.randomUUID() }, ...state.assets]
+        assets: [{ ...asset, id: crypto.randomUUID() }, ...state.assets],
+        saveStatus: 'unsaved'
+    })),
+    removeAsset: (id) => set((state) => ({
+        assets: state.assets.filter((a) => a.id !== id),
+        saveStatus: 'unsaved'
     })),
     addPlugin: (name, elements) => set((state) => ({
         plugins: { ...state.plugins, [name]: elements }

@@ -221,7 +221,13 @@ const EditorLayout: React.FC<EditorLayoutProps> = React.memo((props) => {
                         <button onClick={() => setWorkspaceZoom(1)} className="bg-white text-slate-500 hover:text-slate-700 shadow-sm px-2.5 py-1.5 rounded-lg font-bold text-xs active:scale-95 transition-colors border border-slate-200">{(workspaceZoom * 100).toFixed(0)}%</button>
                         <button onClick={() => setWorkspaceZoom(Math.min(2, workspaceZoom + 0.1))} className="bg-white text-slate-500 hover:text-slate-700 shadow-sm p-1.5 rounded-lg text-sm font-bold active:scale-95 transition-colors border border-slate-200" aria-label="Zoom In">+</button>
                     </div>
-                    <div ref={workspaceRef} className={`flex-1 p-3 lg:p-6 custom-scrollbar scroll-touch relative overflow-y-auto overflow-x-hidden transition-all duration-200 ${draggedBlockId ? 'bg-violet-50/50 ring-2 ring-inset ring-violet-300' : ''}`}>
+                    <div
+                        ref={workspaceRef}
+                        onDragOver={props.handleWorkspaceDragOver}
+                        onDragLeave={props.handleWorkspaceDragLeave}
+                        onDrop={props.handleWorkspaceDrop}
+                        className={`flex-1 p-3 lg:p-6 custom-scrollbar scroll-touch relative overflow-y-auto overflow-x-hidden transition-all duration-200 ${draggedBlockId ? 'bg-violet-50/50 ring-2 ring-inset ring-violet-300' : ''}`}
+                    >
                         <div style={{ transform: `scale(${workspaceZoom})`, transformOrigin: 'top left', minHeight: '100%' }} className="space-y-1">
                             {commands.length === 0 && (
                                 <div className="h-full min-h-[300px] flex flex-col items-center justify-center text-slate-400 opacity-60 pointer-events-none animate-in zoom-in duration-500">
@@ -257,13 +263,6 @@ const EditorLayout: React.FC<EditorLayoutProps> = React.memo((props) => {
                         </div>
                     </div>
                 </ErrorBoundary>
-                <React.Suspense fallback={null}>
-                    <VariableMonitor
-                        variables={mode === AppMode.APP ? appState.variables : spriteState.variables}
-                        isVisible={true}
-                        onClose={() => {}}
-                    />
-                </React.Suspense>
                 </div>
 
                 <div
@@ -291,7 +290,7 @@ const EditorLayout: React.FC<EditorLayoutProps> = React.memo((props) => {
                                             isExecuting={isPlaying}
                                             shakeAmount={shakeAmount}
                                             gameCanvasSize={gameCanvasSize}
-                                            onInput={() => { }}
+                                            onInput={props.handleGameInput}
                                         />
                                     </React.Suspense>
                                     <button
@@ -318,8 +317,8 @@ const EditorLayout: React.FC<EditorLayoutProps> = React.memo((props) => {
                                     isExecuting={isPlaying}
                                     onNavigate={handleNavigate}
                                     highlightPin={highlightedPin}
-                                    inputState={null}
-                                    onInput={() => { }}
+                                    inputState={props.inputStateRef.current}
+                                    onInput={props.handleGameInput}
                                     onHardwareInput={handleHardwareInput}
                                     onUpdateSpriteState={updateSpriteState}
                                     shakeAmount={shakeAmount}
@@ -371,8 +370,19 @@ const EditorLayout: React.FC<EditorLayoutProps> = React.memo((props) => {
                     <UnifiedDesignStudio
                         onClose={() => setShowUnifiedStudio(false)}
                         onSave={(data) => {
-                            const json = JSON.stringify(data);
-                            console.log('Scene saved:', json.length, 'bytes');
+                            if (data?.objects && Array.isArray(data.objects)) {
+                                const mapped = data.objects.map((o: any) => ({
+                                    id: o.id || crypto.randomUUID(),
+                                    type: o.type || 'box',
+                                    x: o.position?.[0] ?? 0,
+                                    y: o.position?.[1] ?? 0,
+                                    z: o.position?.[2] ?? 0,
+                                    color: o.color || '#7c3aed',
+                                    scale: o.scale?.[0] ?? 1,
+                                }));
+                                updateSpriteState({ is3D: true, objects3d: mapped as any });
+                            }
+                            setShowUnifiedStudio(false);
                         }}
                     />
                 </React.Suspense>

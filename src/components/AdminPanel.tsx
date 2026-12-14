@@ -18,7 +18,8 @@ import {
   getAPIUsageSummary,
 } from '../services/errorTracker';
 
-const ADMIN_PASSWORD = 'kidcode-admin-2024';
+// Require explicit opt-in via environment variable rather than hardcoding a secret in the client bundle
+const CONFIGURED_ADMIN_PASSCODE = (import.meta as any).env?.VITE_ADMIN_PASSCODE || '';
 
 interface AdminPanelProps {
   open: boolean;
@@ -48,7 +49,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ open, onClose }) => {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const handleLogin = useCallback(() => {
-    if (password === ADMIN_PASSWORD) {
+    if (!CONFIGURED_ADMIN_PASSCODE) {
+      setPasswordError('Diagnostics access is disabled in production builds.');
+      setPassword('');
+      return;
+    }
+    if (password === CONFIGURED_ADMIN_PASSCODE) {
       setAuthenticated(true);
       setPasswordError('');
     } else {

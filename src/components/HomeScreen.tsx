@@ -27,10 +27,15 @@ import {
     Smartphone,
     Cpu,
     Pickaxe,
+    PenTool,
     TrendingUp,
     Heart,
     Eye,
     Target,
+    Settings,
+    User,
+    Blocks,
+    Globe,
 } from 'lucide-react';
 import { SkeletonCard } from './ui/Skeleton';
 import { STORAGE_KEYS } from '../constants/actions';
@@ -61,6 +66,7 @@ const HomeScreen: React.FC = () => {
         setShowGallery,
         setShowStudioManager,
         setShowStudioDetail,
+        setShowSettings,
     } = useStore();
 
     const [recentProjects, setRecentProjects] = React.useState(getProjects());
@@ -101,7 +107,15 @@ const HomeScreen: React.FC = () => {
     const [activeChallenge, setActiveChallenge] = React.useState<DailyChallenge | null>(null);
 
     const isReturningUser = recentProjects.length > 0;
-    const isFirstVisit = !localStorage.getItem('kidcode_has_visited');
+    const [showAllProjects, setShowAllProjects] = React.useState(false);
+
+    React.useEffect(() => {
+        try {
+            localStorage.setItem('kidcode_has_visited', 'true');
+        } catch {
+            // ignore storage limits
+        }
+    }, []);
 
     const handleQuickStart = React.useCallback(() => {
         trackFeatureUse('quick_start_clicked');
@@ -146,10 +160,10 @@ const HomeScreen: React.FC = () => {
     }, [setProject]);
 
     const onboardingSteps = [
-        { label: 'Choose a mode', description: 'Pick App, Game, or Hardware', done: false },
-        { label: 'Drag your first block', description: 'Start coding visually', done: false },
-        { label: 'Run your project', description: 'See it come to life', done: false },
-        { label: 'Try a starter template', description: 'Jump-start your creation', done: false },
+        { label: 'Choose a studio', description: 'Pick Game, App, Circuit, Voxel, or CAD', done: recentProjects.length > 0 },
+        { label: 'Click or drag a block', description: 'Snap your first visual command', done: recentProjects.some((p) => (p.data?.commands?.length || 0) > 0) },
+        { label: 'Run your project', description: 'Press Play to watch it come alive', done: (userProfile?.xp || 0) > 0 },
+        { label: 'Try a starter template', description: 'Remix a built-in example below', done: recentProjects.length > 1 },
     ];
 
     const handleDelete = React.useCallback((e: React.MouseEvent, proj: { id: string; name: string }) => {
@@ -176,7 +190,7 @@ const HomeScreen: React.FC = () => {
         [AppMode.APP]: <Smartphone size={32} />,
         [AppMode.HARDWARE]: <Cpu size={32} />,
         [AppMode.MINECRAFT]: <Pickaxe size={32} />,
-        [AppMode.CAD]: <Pickaxe size={32} />,
+        [AppMode.CAD]: <PenTool size={32} />,
     };
 
     const MODE_DESCRIPTIONS: Record<AppMode, string> = {
@@ -189,120 +203,89 @@ const HomeScreen: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-slate-50 text-slate-800 transition-colors font-sans pb-20 relative">
-            {isFirstVisit && (
-                <div className="min-h-screen flex flex-col items-center justify-center p-6">
-                    <div className="max-w-2xl w-full text-center mb-12">
-                        <div className="w-20 h-20 mx-auto mb-6 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-3xl flex items-center justify-center text-white shadow-xl animate-float">
-                            <Zap size={40} fill="currentColor" />
-                        </div>
-                        <h1 className="text-4xl font-black mb-3">What do you want to build today?</h1>
-                        <p className="text-lg text-slate-500 font-medium">Pick a mode and start creating in seconds!</p>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-2xl w-full">
-                        {Object.values(AppMode).map((m) => {
-                            const config = MODE_CONFIG[m];
-                            return (
-                                <button
-                                    key={m}
-                                    onClick={() => handleModeSelect(m)}
-                                    className="group p-6 rounded-3xl bg-white border-2 border-slate-200 hover:border-violet-400 hover:shadow-xl transition-all duration-300 text-left hover:scale-[1.03] sculpted"
-                                >
-                                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white mb-4 shadow-md ${config.color} group-hover:scale-110 transition-transform`}>
-                                        {MODE_ICONS[m]}
-                                    </div>
-                                    <h3 className="text-xl font-black text-slate-800 mb-1">{config.label}</h3>
-                                    <p className="text-sm text-slate-500 font-medium">{MODE_DESCRIPTIONS[m]}</p>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-
-            {!isFirstVisit && (<>
-            <div className="absolute top-20 right-[5%] text-4xl bob-float opacity-15 select-none pointer-events-none" aria-hidden="true">🎮</div>
-            <div className="absolute top-[40%] left-[3%] text-3xl bob-float bob-float-delay-1 opacity-10 select-none pointer-events-none rotate-12" aria-hidden="true">⚡</div>
-            <div className="absolute bottom-[20%] right-[8%] text-3xl bob-float bob-float-delay-2 opacity-10 select-none pointer-events-none -rotate-6" aria-hidden="true">🚀</div>
-            <div className="absolute top-[60%] left-[8%] text-2xl bob-float bob-float-delay-3 opacity-10 select-none pointer-events-none" aria-hidden="true">✨</div>
-            <div className="flex items-center justify-between p-6 max-w-7xl mx-auto w-full">
+            <div className="flex items-center justify-between p-4 sm:p-6 max-w-7xl mx-auto w-full gap-3">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg animate-float">
-                        <Zap size={24} fill="currentColor" />
-                    </div>
+                    <img src="/favicon.svg" alt="KidCode Studio" className="w-10 h-10 rounded-xl shadow-md" />
                     <div className="flex flex-col">
                         <h1 className="text-xl font-black tracking-tight leading-none">KidCode Studio</h1>
-                        <span className="text-[10px] uppercase tracking-[0.2em] font-black text-violet-500 mt-1">{t('home.dashboard')}</span>
+                        <span className="text-[10px] uppercase tracking-[0.2em] font-black text-violet-600 mt-1">{t('home.dashboard')}</span>
                     </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2 sm:gap-3">
                     <button
                         onClick={() => useStore.getState().setShowLanding(true)}
-                        className="text-xs font-bold text-slate-400 hover:text-violet-500 transition-colors mr-4"
+                        className="hidden sm:inline-flex text-xs font-bold text-slate-500 hover:text-violet-600 transition-colors px-2.5 py-1.5 rounded-lg hover:bg-slate-100"
                     >
                         {t('home.viewPublicPage')}
                     </button>
                     <button
-                        onClick={() => setShowPricing(true)}
-                        className="bg-gradient-to-r from-yellow-400 to-orange-500 text-white font-bold py-2 px-4 rounded-full shadow-md hover:scale-105 transition-transform flex items-center gap-2"
+                        onClick={() => setShowSettings(true)}
+                        className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-violet-600 hover:border-violet-300 transition-colors"
+                        title="Settings & Parental Controls"
+                        aria-label="Open Settings and Parental Controls"
                     >
-                        <Crown size={16} fill="currentColor" />
-                        <span className="hidden sm:inline">PRO</span>
+                        <Settings size={18} />
+                    </button>
+                    <button
+                        onClick={() => setShowPricing(true)}
+                        className="bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold py-2 px-3.5 rounded-full shadow-sm hover:brightness-105 transition-all flex items-center gap-1.5 text-xs"
+                    >
+                        <Crown size={15} fill="currentColor" />
+                        <span className="hidden sm:inline">Plans</span>
                     </button>
                     <button
                         onClick={() => setShowProfile(true)}
-                        className="flex items-center gap-2 py-2 px-4 rounded-full bg-white shadow-sm border border-slate-200 hover:border-violet-400 transition-all hover:scale-105"
+                        className="flex items-center gap-2 py-1.5 px-3 rounded-full bg-white shadow-sm border border-slate-200 hover:border-violet-400 transition-all"
                     >
-                        <span className="text-2xl">{userProfile?.avatar || '👤'}</span>
-                        <div className="flex flex-col items-start leading-none hidden sm:flex">
-                            <span className="font-bold text-xs">{userProfile?.name || 'Explorer'}</span>
-                            <div className="bg-yellow-400 text-yellow-900 text-[8px] font-black px-1 rounded mt-0.5 uppercase">LVL {userProfile?.level || 1}</div>
+                        <div className="w-7 h-7 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center">
+                            <User size={16} />
+                        </div>
+                        <div className="flex-col items-start leading-none hidden sm:flex">
+                            <span className="font-bold text-xs text-slate-800">{userProfile?.name || 'Explorer'}</span>
+                            <div className="bg-amber-100 text-amber-800 text-[9px] font-black px-1.5 py-0.5 rounded mt-0.5 uppercase">LVL {userProfile?.level || 1}</div>
                         </div>
                     </button>
                 </div>
             </div>
 
-            <div className="max-w-7xl mx-auto px-6 py-8">
-                <div className="volume-hero -mx-6 -mt-8 px-6 py-10 mb-8 rounded-b-3xl">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+                <div className="volume-hero -mx-4 sm:-mx-6 -mt-6 px-6 py-9 mb-8 rounded-b-3xl">
                     {isReturningUser && (
-                        <div className="mb-6 p-4 rounded-2xl bg-white/60 backdrop-blur-sm border border-violet-200 animate-in fade-in slide-in-from-top-2 duration-500">
+                        <div className="mb-5 p-3.5 rounded-2xl bg-white/75 backdrop-blur-sm border border-violet-200">
                             <p className="text-sm font-bold text-violet-700">
                                 {t('home.welcomeBack', { name: userProfile?.name || 'Explorer' })}
                             </p>
                         </div>
                     )}
 
-                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                            <h2 className="text-4xl font-black animate-in slide-in-from-left-10 fade-in duration-500">
-                                {t('home.whatToBuild')}?
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <h2 className="text-3xl sm:text-4xl font-black text-slate-900">
+                            {t('home.whatToBuild')}?
                         </h2>
-                        <div className="px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-full flex items-center gap-2 skew-1">
-                            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                            <span className="text-xs font-black text-emerald-600 uppercase tracking-widest leading-none">{t('home.liveKids')}</span>
+                        <div className="px-3.5 py-1.5 bg-white/80 border border-violet-200 rounded-full flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                            <span className="text-xs font-bold text-slate-700">Local-First &bull; Safe for Kids</span>
                         </div>
                     </div>
                 </div>
 
-                {/* Social Proof Stats Bar */}
-                <div className="flex flex-wrap items-center justify-center gap-6 mb-10 py-4 px-6 bg-white rounded-2xl border border-slate-200 sculpted-inset animate-in fade-in slide-in-from-bottom-4 duration-700 skew-1 overflow-accent">
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-600 skew-1">
-                        <span className="text-2xl">🧑‍💻</span>
-                        <span><span className="text-violet-600 text-lg">200+</span> Blocks</span>
+                {/* Studio Highlights Bar */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8 py-4 px-5 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
+                        <div className="p-2 rounded-xl bg-violet-100 text-violet-600"><Blocks size={18} /></div>
+                        <span><span className="text-violet-600">5</span> Studios</span>
                     </div>
-                    <div className="w-px h-6 bg-slate-200 hidden sm:block" />
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-600 skew-2">
-                        <span className="text-2xl">🎮</span>
-                        <span><span className="text-emerald-600 text-lg">3D</span> Game Engine</span>
+                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
+                        <div className="p-2 rounded-xl bg-emerald-100 text-emerald-600"><Gamepad2 size={18} /></div>
+                        <span><span className="text-emerald-600">2D &amp; 3D</span> Games</span>
                     </div>
-                    <div className="w-px h-6 bg-slate-200 hidden sm:block" />
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-600 skew-3">
-                        <span className="text-2xl">⚡</span>
-                        <span><span className="text-amber-600 text-lg">50+</span> Circuit Parts</span>
+                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
+                        <div className="p-2 rounded-xl bg-amber-100 text-amber-600"><Cpu size={18} /></div>
+                        <span><span className="text-amber-600">Circuit</span> Lab</span>
                     </div>
-                    <div className="w-px h-6 bg-slate-200 hidden sm:block" />
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-600 skew-1">
-                        <span className="text-2xl">📱</span>
-                        <span>Publish to <span className="text-blue-600 text-lg hand-drawn-underline">Web</span></span>
+                    <div className="flex items-center gap-2.5 text-sm font-bold text-slate-700">
+                        <div className="p-2 rounded-xl bg-blue-100 text-blue-600"><Globe size={18} /></div>
+                        <span>Export <span className="text-blue-600">HTML5</span></span>
                     </div>
                 </div>
 
@@ -424,7 +407,6 @@ const HomeScreen: React.FC = () => {
                             >
                                 <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-white mb-3 shadow-md ${tpl.color} ${loadingTemplate === tpl.id ? 'animate-pulse' : ''}`}>
                                     {loadingTemplate === tpl.id ? <Zap size={24} className="animate-spin" /> : React.createElement(tpl.icon, { size: 24 })}
-                                    {React.createElement(tpl.icon, { size: 24 })}
                                 </div>
                                 <h4 className="font-bold text-lg text-slate-800 group-hover:text-violet-600 transition-colors">{tpl.name}</h4>
                                 <p className="text-sm text-slate-500">{tpl.description}</p>
@@ -505,8 +487,15 @@ const HomeScreen: React.FC = () => {
                 </div>
 
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-xl font-bold flex items-center gap-2 skew-1"><FileCode size={20} /> {t('home.recentProjects').split(' ')[0]} <span className="font-extralight italic text-slate-400">{t('home.recentProjects').split(' ').slice(1).join(' ')}</span></h3>
-                    <button className="text-sm font-bold text-violet-500 hover:text-violet-600">{t('home.viewAll')}</button>
+                    <h3 className="text-xl font-bold flex items-center gap-2"><FileCode size={20} /> {t('home.recentProjects')}</h3>
+                    {recentProjects.length > 4 && (
+                        <button
+                            onClick={() => setShowAllProjects((v) => !v)}
+                            className="text-sm font-bold text-violet-600 hover:text-violet-700"
+                        >
+                            {showAllProjects ? 'Show Less' : t('home.viewAll')}
+                        </button>
+                    )}
                 </div>
 
                 {isLoading ? (
@@ -516,26 +505,20 @@ const HomeScreen: React.FC = () => {
                         ))}
                     </div>
                 ) : recentProjects.length === 0 ? (
-                    <div className="text-center py-16 bg-white rounded-3xl border-2 border-dashed border-slate-200 relative overflow-hidden sculpted-inset">
-                        <div className="absolute inset-0 opacity-5">
-                            <div className="absolute top-4 left-8 text-6xl rotate-12">🎮</div>
-                            <div className="absolute top-8 right-12 text-5xl -rotate-6">⚡</div>
-                            <div className="absolute bottom-6 left-16 text-5xl rotate-[-8deg]">📱</div>
-                            <div className="absolute bottom-4 right-8 text-6xl rotate-6">🚀</div>
-                        </div>
+                    <div className="text-center py-14 bg-white rounded-3xl border-2 border-dashed border-slate-200 relative overflow-hidden">
                         <div className="relative z-10">
-                            <div className="w-20 h-20 mx-auto mb-6 bg-gradient-to-br from-violet-100 to-indigo-100 rounded-3xl flex items-center justify-center">
-                                <FileCode size={36} className="text-violet-500" />
+                            <div className="w-16 h-16 mx-auto mb-5 bg-gradient-to-br from-violet-100 to-indigo-100 rounded-2xl flex items-center justify-center">
+                                <FileCode size={32} className="text-violet-600" />
                             </div>
                             <p className="text-lg font-bold text-slate-700 mb-2">{t('home.noProjectsYet')}</p>
-                            <p className="text-sm text-slate-400 mb-6 max-w-xs mx-auto">{t('home.noProjectsHint')}</p>
+                            <p className="text-sm text-slate-500 mb-6 max-w-xs mx-auto">{t('home.noProjectsHint')}</p>
                             <div className="flex justify-center gap-3">
                                 <button
                                     onClick={() => {
                                         const newProj = createNewProject(AppMode.GAME);
                                         setProject(newProj);
                                     }}
-                                    className="touch-feedback px-5 py-2.5 bg-gradient-to-r from-violet-500 to-indigo-500 text-white font-bold rounded-xl shadow-lg hover:scale-105 transition-all text-sm"
+                                    className="touch-feedback px-5 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold rounded-xl shadow-md hover:brightness-105 transition-all text-sm"
                                 >
                                     {t('home.createFirstProject')}
                                 </button>
@@ -544,10 +527,14 @@ const HomeScreen: React.FC = () => {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                        {recentProjects.map(proj => (
+                        {(showAllProjects ? recentProjects : recentProjects.slice(0, 8)).map(proj => (
                             <div
                                 key={proj.id}
-                                className="bg-white border border-slate-200 rounded-2xl hover:shadow-xl transition-all duration-300 text-left relative group overflow-hidden card-hover-tilt hover:border-violet-300"
+                                onClick={() => setProject(proj)}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setProject(proj); } }}
+                                className="bg-white border border-slate-200 rounded-2xl hover:shadow-lg transition-all duration-200 text-left relative group overflow-hidden hover:border-violet-300 cursor-pointer"
                             >
                                 <div
                                     className="relative h-32 bg-cover bg-center flex items-end card-image"
@@ -570,27 +557,30 @@ const HomeScreen: React.FC = () => {
                                         <span className="text-[10px] text-slate-400 shrink-0 ml-2">{new Date(proj.lastEdited).toLocaleDateString()}</span>
                                     </div>
 
-                                    <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity mt-2">
+                                    <div className="flex gap-2 mt-2">
                                         <button
-                                            onClick={() => setProject(proj)}
-                                            className="p-2 bg-violet-100 text-violet-600 rounded-lg hover:bg-violet-600 hover:text-white transition-all flex-1 flex justify-center"
-                                            title="Open"
+                                            onClick={(e) => { e.stopPropagation(); setProject(proj); }}
+                                            className="p-2 bg-violet-100 text-violet-700 rounded-lg hover:bg-violet-600 hover:text-white transition-all flex-1 flex justify-center"
+                                            title="Open project"
+                                            aria-label={`Open ${proj.name}`}
                                         >
-                                            <FolderOpen size={16} />
+                                            <FolderOpen size={15} />
                                         </button>
                                         <button
                                             onClick={(e) => handleRemix(e, proj)}
-                                            className="p-2 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition-all flex-1 flex justify-center"
-                                            title="Remix"
+                                            className="p-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-600 hover:text-white transition-all flex-1 flex justify-center"
+                                            title="Remix project"
+                                            aria-label={`Remix ${proj.name}`}
                                         >
-                                            <GitFork size={16} />
+                                            <GitFork size={15} />
                                         </button>
                                         <button
                                             onClick={(e) => handleDelete(e, proj)}
-                                            className="p-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all flex-1 flex justify-center"
-                                            title="Delete"
+                                            className="p-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-600 hover:text-white transition-all flex-1 flex justify-center"
+                                            title="Delete project"
+                                            aria-label={`Delete ${proj.name}`}
                                         >
-                                            <Trash2 size={16} />
+                                            <Trash2 size={15} />
                                         </button>
                                     </div>
                                 </div>
@@ -634,7 +624,21 @@ const HomeScreen: React.FC = () => {
                     </div>
                 </div>
             )}
-            </>)}
+
+            <footer className="max-w-7xl mx-auto px-6 mt-12 pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+                <span>KidCode Studio &bull; Local-first creative coding for kids</span>
+                <div className="flex items-center gap-5">
+                    <button onClick={() => setShowSettings(true)} className="hover:text-violet-600 font-semibold">
+                        Parental Controls &amp; Settings
+                    </button>
+                    <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="hover:text-violet-600 font-semibold">
+                        Privacy Policy
+                    </a>
+                    <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="hover:text-violet-600 font-semibold">
+                        Terms of Service
+                    </a>
+                </div>
+            </footer>
 
             {showChallenges && (
                 <ChallengePanel
@@ -678,9 +682,16 @@ const TrendingGallerySection: React.FC = () => {
                 {trending.map((proj) => {
                     const config = MODE_CONFIG[proj.mode];
                     return (
-                        <div
+                        <button
                             key={proj.id}
-                            className="bg-white border border-slate-200 rounded-2xl hover:shadow-xl transition-all duration-300 text-left relative group overflow-hidden card-hover-tilt hover:border-violet-300"
+                            onClick={() => {
+                                if (proj.projectData) {
+                                    setProject({ ...proj.projectData, name: proj.name, mode: proj.mode });
+                                } else {
+                                    setShowGallery(true);
+                                }
+                            }}
+                            className="bg-white border border-slate-200 rounded-2xl hover:shadow-lg transition-all duration-200 text-left relative group overflow-hidden hover:border-violet-300"
                         >
                             <div
                                 className="relative h-28 bg-cover bg-center flex items-end"
@@ -717,7 +728,7 @@ const TrendingGallerySection: React.FC = () => {
                                     </span>
                                 </div>
                             </div>
-                        </div>
+                        </button>
                     );
                 })}
             </div>

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Trophy, Star, Edit2, Gamepad2, Layout, Cpu, Calendar, Play, Trash2, MoreVertical, Save, Award, Target, TrendingUp, Users, Crown, Sparkles, Lock, CheckCircle, Circle } from 'lucide-react';
+import { Trophy, Star, Edit2, Gamepad2, Layout, Cpu, Calendar, Play, Trash2, MoreVertical, Save, Award, Target, TrendingUp, Users, Crown, Sparkles, Lock, CheckCircle, Circle, X, Box, PenTool } from 'lucide-react';
 import { UserProfile, Badge, Quest, Trophy as TrophyType, SkillNode, LeaderboardEntry } from '../types';
 import { SavedProject, getProjects } from '../services/storageService';
 import { updateUserName, updateUserAvatar } from '../services/userService';
-import { getAllBadges, getDailyQuests, getWeeklyQuests, getLocalLeaderboard, getUserRank, updateSkillTree, SKILL_TREE, BADGE_DEFINITIONS, TROPHY_DEFINITIONS } from '../services/gamificationService';
+import { getAllBadges, getAllTrophies, getDailyQuests, getWeeklyQuests, getLocalLeaderboard, getUserRank, updateSkillTree, SKILL_TREE, BADGE_DEFINITIONS, TROPHY_DEFINITIONS } from '../services/gamificationService';
+import { SVG_SPRITE_LIBRARY } from '../services/svgSpriteLibrary';
 
 interface EnhancedProfileModalProps {
   user: UserProfile;
@@ -25,12 +26,14 @@ const EnhancedProfileModal: React.FC<EnhancedProfileModalProps> = ({ user, onClo
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [userRank, setUserRank] = useState<number>(0);
 
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
+
   const refreshData = () => {
     setProjects(getProjects());
     setAllBadges(getAllBadges());
     setDailyQuests(getDailyQuests());
     setWeeklyQuests(getWeeklyQuests());
-    setAllTrophies(TROPHY_DEFINITIONS.map(t => ({ ...t })));
+    setAllTrophies(getAllTrophies());
     setSkillTree(updateSkillTree());
     setLeaderboard(getLocalLeaderboard());
     setUserRank(getUserRank());
@@ -39,6 +42,14 @@ const EnhancedProfileModal: React.FC<EnhancedProfileModalProps> = ({ user, onClo
   useEffect(() => {
     refreshData();
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const handleSaveName = () => {
     const updated = updateUserName(newName);
@@ -67,28 +78,62 @@ const EnhancedProfileModal: React.FC<EnhancedProfileModalProps> = ({ user, onClo
   const completedQuests = [...dailyQuests, ...weeklyQuests].filter(q => q.completed);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-300">
-      <div className="bg-white w-full max-w-6xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div
+      className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Creator Profile"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white w-full max-w-6xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header Section */}
         <div className="bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-600 text-white p-8 relative shrink-0">
-          <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 rounded-full transition-colors"><Star size={20} /></button>
+          <button
+            onClick={onClose}
+            aria-label="Close profile modal"
+            className="absolute top-4 right-4 p-2 bg-white/15 hover:bg-white/25 rounded-full transition-colors"
+          >
+            <X size={20} />
+          </button>
 
           <div className="flex flex-col md:flex-row items-center gap-6">
-            <div className="relative group">
-              <div className="w-28 h-28 bg-gradient-to-br from-white/20 to-white/5 rounded-full flex items-center justify-center text-7xl shadow-xl border-4 border-white/30 backdrop-blur-sm">
-                {user.avatar}
-              </div>
-              <div className="absolute -bottom-2 -right-2 bg-yellow-400 text-yellow-900 text-sm font-black px-3 py-1 rounded-full border-2 border-white shadow-lg">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowAvatarPicker((v) => !v)}
+                aria-label="Change avatar"
+                className="w-24 h-24 bg-white/15 hover:bg-white/25 rounded-full flex items-center justify-center shadow-xl border-4 border-white/30 backdrop-blur-sm overflow-hidden transition-colors"
+              >
+                {user.avatar?.startsWith('data:image/') ? (
+                  <img src={user.avatar} alt={user.name} className="w-16 h-16 object-contain" />
+                ) : (
+                  <img src={SVG_SPRITE_LIBRARY[0].dataUri} alt={user.name} className="w-16 h-16 object-contain" />
+                )}
+              </button>
+              <div className="absolute -bottom-2 -right-2 bg-yellow-400 text-yellow-900 text-xs font-black px-2.5 py-0.5 rounded-full border-2 border-white shadow-lg">
                 Lvl {user.level}
               </div>
-              {/* Avatar Picker Hover */}
-              <div className="absolute inset-0 bg-black/60 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer backdrop-blur-sm">
-                <div className="grid grid-cols-4 gap-1 p-2">
-                  {['🚀','🐱','🤖','👩‍💻','🦁','🦄','🎮','⚡','👾','🦊','🐲','🌟'].map(e => (
-                    <button key={e} onClick={() => handleAvatarChange(e)} className="hover:scale-125 transition-transform text-2xl">{e}</button>
+              {showAvatarPicker && (
+                <div className="absolute top-full left-0 mt-2 z-20 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 grid grid-cols-4 gap-2 w-56">
+                  {SVG_SPRITE_LIBRARY.slice(0, 8).map((sprite) => (
+                    <button
+                      key={sprite.id}
+                      type="button"
+                      onClick={() => {
+                        handleAvatarChange(sprite.dataUri);
+                        setShowAvatarPicker(false);
+                      }}
+                      title={sprite.name}
+                      className="p-1.5 rounded-xl bg-slate-50 hover:bg-violet-100 transition-colors flex items-center justify-center"
+                    >
+                      <img src={sprite.dataUri} alt={sprite.name} className="w-9 h-9 object-contain" />
+                    </button>
                   ))}
                 </div>
-              </div>
+              )}
             </div>
 
             <div className="flex-1 text-center md:text-left">
@@ -224,7 +269,7 @@ const OverviewTab: React.FC<{ user: UserProfile; projects: SavedProject[]; onLoa
             </div>
           ))}
           {[...dailyQuests, ...weeklyQuests].filter(q => !q.completed).length === 0 && (
-            <div className="text-slate-400 text-sm">All quests completed! 🎉</div>
+            <div className="text-slate-400 text-sm">All quests completed!</div>
           )}
         </div>
       </div>
@@ -237,10 +282,12 @@ const OverviewTab: React.FC<{ user: UserProfile; projects: SavedProject[]; onLoa
             <button
               key={proj.id}
               onClick={() => onLoadProject(proj)}
-              className="aspect-square bg-slate-100 rounded-xl flex flex-col items-center justify-center hover:bg-blue-50 hover:scale-105 transition-all border-2 border-slate-200 hover:border-blue-300"
+              className="aspect-square bg-slate-100 rounded-xl flex flex-col items-center justify-center gap-2 hover:bg-blue-50 hover:scale-105 transition-all border-2 border-slate-200 hover:border-blue-300 p-2"
             >
-              <div className="text-3xl mb-1">{proj.mode === 'GAME' ? '🎮' : proj.mode === 'APP' ? '📱' : '⚡'}</div>
-              <div className="text-[10px] font-bold text-slate-600 truncate max-w-full px-2">{proj.name}</div>
+              <div className="p-2.5 rounded-xl bg-white text-violet-600 shadow-sm">
+                {proj.mode === 'GAME' ? <Gamepad2 size={22} /> : proj.mode === 'APP' ? <Layout size={22} /> : proj.mode === 'MINECRAFT' ? <Box size={22} /> : proj.mode === 'CAD' ? <PenTool size={22} /> : <Cpu size={22} />}
+              </div>
+              <div className="text-[11px] font-bold text-slate-700 truncate max-w-full px-1">{proj.name}</div>
             </button>
           ))}
           {recentProjects.length === 0 && (
@@ -431,7 +478,7 @@ const LeaderboardTab: React.FC<{ leaderboard: LeaderboardEntry[]; userRank: numb
             className={`flex items-center gap-4 p-4 rounded-xl border-2 transition-all ${index === 0 ? 'bg-yellow-50 border-yellow-300' : index === 1 ? 'bg-slate-50 border-slate-300' : index === 2 ? 'bg-orange-50 border-orange-300' : 'bg-white border-slate-200'}`}
           >
             <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-lg ${index === 0 ? 'bg-yellow-400 text-yellow-900' : index === 1 ? 'bg-slate-300 text-slate-700' : index === 2 ? 'bg-orange-400 text-orange-900' : 'bg-slate-100 text-slate-500'}`}>
-              {entry.rank <= 3 ? (index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉') : `#${entry.rank}`}
+              {entry.rank <= 3 ? (index === 0 ? '#1' : index === 1 ? '#2' : '#3') : `#${entry.rank}`}
             </div>
             <div className="text-3xl">{entry.avatar}</div>
             <div className="flex-1">

@@ -9,9 +9,9 @@ export function exportCircuitAsSVG(
   const height = 400;
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`;
+  svg += `<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="rgba(0,0,0,0.15)"/></pattern></defs>`;
   svg += `<rect width="${width}" height="${height}" fill="${pcbColor}" rx="8"/>`;
   svg += `<rect width="${width}" height="${height}" fill="url(#grid)" opacity="0.3"/>`;
-  svg += `<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="rgba(0,0,0,0.15)"/></pattern></defs>`;
 
   // Draw wires
   wires.forEach(wire => {

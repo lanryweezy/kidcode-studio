@@ -36,6 +36,9 @@ export interface UISlice {
     showAssetManager: boolean;
     showAI3DCreator: boolean;
     showSpriteExtractor: boolean;
+    showVectorEditor: boolean;
+    showSettings: boolean;
+    beginnerMode: boolean;
     showTutorial: boolean;
     isLive: boolean;
     showMarketplace: boolean;
@@ -95,6 +98,9 @@ export interface UISlice {
     setShowAssetManager: (show: boolean) => void;
     setShowAI3DCreator: (show: boolean) => void;
     setShowSpriteExtractor: (show: boolean) => void;
+    setShowVectorEditor: (show: boolean) => void;
+    setShowSettings: (show: boolean) => void;
+    setBeginnerMode: (enabled: boolean) => void;
     setShowTutorial: (show: boolean) => void;
     setIsLive: (live: boolean) => void;
     setShowMarketplace: (show: boolean) => void;
@@ -166,6 +172,9 @@ export const createUISlice: StateCreator<StoreState, [], [], UISlice> = (set) =>
     showAssetManager: false,
     showAI3DCreator: false,
     showSpriteExtractor: false,
+    showVectorEditor: false,
+    showSettings: false,
+    beginnerMode: true,
     showTutorial: false,
     isLive: false,
     showMarketplace: false,
@@ -224,6 +233,9 @@ export const createUISlice: StateCreator<StoreState, [], [], UISlice> = (set) =>
     setShowAssetManager: (showAssetManager) => set({ showAssetManager }),
     setShowAI3DCreator: (showAI3DCreator) => set({ showAI3DCreator }),
     setShowSpriteExtractor: (showSpriteExtractor) => set({ showSpriteExtractor }),
+    setShowVectorEditor: (showVectorEditor) => set({ showVectorEditor }),
+    setShowSettings: (showSettings) => set({ showSettings }),
+    setBeginnerMode: (beginnerMode) => set({ beginnerMode }),
     setShowTutorial: (show) => set({ showTutorial: show }),
     setIsLive: (live) => set({ isLive: live }),
     setShowMarketplace: (show) => set({ showMarketplace: show }),

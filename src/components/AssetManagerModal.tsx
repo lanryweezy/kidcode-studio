@@ -1,24 +1,35 @@
-
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useStore } from '../store/useStore';
-import {
-  X, Upload, Image as ImageIcon, Box, Trash2,
-  Plus, Search, Check, Sparkles
-} from 'lucide-react';
+import { X, Upload, Box, Trash2, Search, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { playSoundEffect } from '../services/soundService';
+import { SVG_SPRITE_LIBRARY, sanitizeSvg, svgToDataUri } from '../services/svgSpriteLibrary';
 
 const AssetManagerModal: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
-  const {
-    showAssetManager,
-    setShowAssetManager,
-    assets,
-    addAsset,
-    updateSpriteState,
-  } = useStore();
+  const showAssetManager = useStore((s) => s.showAssetManager);
+  const setShowAssetManager = useStore((s) => s.setShowAssetManager);
+  const assets = useStore((s) => s.assets);
+  const addAsset = useStore((s) => s.addAsset);
+  const removeAsset = useStore((s) => s.removeAsset);
+  const updateSpriteState = useStore((s) => s.updateSpriteState);
 
+  const [tab, setTab] = useState<'library' | 'uploads'>('library');
   const [filter, setFilter] = useState<'all' | 'image' | 'model'>('all');
   const [search, setSearch] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const closeModal = () => {
+    setShowAssetManager(false);
+    onClose?.();
+  };
+
+  useEffect(() => {
+    if (!showAssetManager) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAssetManager]);
 
   if (!showAssetManager) return null;
 
@@ -26,122 +37,212 @@ const AssetManagerModal: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (file.name.toLowerCase().endsWith('.svg')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const safe = sanitizeSvg(String(reader.result || ''));
+        if (!safe) return;
+        addAsset({
+          name: file.name,
+          type: 'image',
+          url: svgToDataUri(safe),
+        });
+        setTab('uploads');
+        playSoundEffect('powerup');
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (event) => {
       const url = event.target?.result as string;
       const type = file.name.endsWith('.glb') || file.name.endsWith('.gltf') ? 'model' : 'image';
-
-      addAsset({
-        name: file.name,
-        type: type,
-        url: url
-      });
+      addAsset({ name: file.name, type, url });
+      setTab('uploads');
       playSoundEffect('powerup');
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
-  const filteredAssets = assets.filter(a => {
+  const filteredAssets = assets.filter((a) => {
     const matchesSearch = a.name.toLowerCase().includes(search.toLowerCase());
     const matchesFilter = filter === 'all' || a.type === filter;
     return matchesSearch && matchesFilter;
   });
 
-  const selectAsset = (asset: typeof assets[0]) => {
+  const filteredLibrary = SVG_SPRITE_LIBRARY.filter(
+    (s) =>
+      s.name.toLowerCase().includes(search.toLowerCase()) ||
+      s.category.toLowerCase().includes(search.toLowerCase()) ||
+      s.keywords.some((kw) => kw.includes(search.toLowerCase()))
+  );
+
+  const selectAsset = (asset: (typeof assets)[0]) => {
     if (asset.type === 'image') {
-      updateSpriteState({ texture: asset.url, emoji: '' });
+      updateSpriteState({ texture: asset.url, frames: [], currentAnimation: null, emoji: '' });
+    } else {
+      updateSpriteState({ is3D: true, modelUrl: asset.url } as any);
     }
-    setShowAssetManager(false);
     playSoundEffect('click');
+    closeModal();
+  };
+
+  const selectLibrarySprite = (dataUri: string) => {
+    updateSpriteState({ texture: dataUri, frames: [], currentAnimation: null, emoji: '' });
+    playSoundEffect('click');
+    closeModal();
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-in fade-in duration-300">
-      <div className="w-full max-w-5xl bg-white rounded-[2.5rem] shadow-2xl border-4 border-violet-500 overflow-hidden flex flex-col h-[700px] animate-in zoom-in-95 duration-300">
-
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Asset & Vector Sprite Library"
+      onClick={closeModal}
+    >
+      <div
+        className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border-2 border-violet-500 overflow-hidden flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="p-6 bg-violet-500 text-white flex items-center justify-between">
+        <div className="p-5 bg-violet-600 text-white flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Sparkles size={32} fill="currentColor" />
+            <Sparkles size={26} />
             <div>
-              <h2 className="text-3xl font-black tracking-tight">ASSET MANAGER</h2>
-              <p className="text-xs font-bold opacity-80 uppercase tracking-widest">Import your own world!</p>
+              <h2 className="text-2xl font-black tracking-tight">Asset &amp; SVG Sprite Library</h2>
+              <p className="text-xs font-bold opacity-85 uppercase tracking-wider">
+                Pick crisp vector sprites or upload your own PNG, SVG &amp; 3D files
+              </p>
             </div>
           </div>
-          <button onClick={() => setShowAssetManager(false)} className="p-2 hover:bg-white/20 rounded-full transition-colors">
-            <X size={24} />
+          <button onClick={closeModal} aria-label="Close asset library" className="p-2 hover:bg-white/20 rounded-full transition-colors">
+            <X size={22} />
           </button>
         </div>
 
         {/* Toolbar */}
-        <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-col md:flex-row gap-4">
+        <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+          <div className="flex bg-white border border-slate-200 rounded-xl p-1 shrink-0">
+            <button
+              onClick={() => setTab('library')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                tab === 'library' ? 'bg-violet-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Vector Library ({SVG_SPRITE_LIBRARY.length})
+            </button>
+            <button
+              onClick={() => setTab('uploads')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                tab === 'uploads' ? 'bg-violet-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              My Assets ({assets.length})
+            </button>
+          </div>
+
           <div className="flex-1 relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search your assets..."
-              className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-violet-400"
+              placeholder="Search sprites, heroes, items, uploads..."
+              className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-violet-400"
             />
           </div>
 
-          <div className="flex gap-2 p-1 bg-white border border-slate-200 rounded-2xl">
-            <button onClick={() => setFilter('all')} className={`px-4 py-2 rounded-xl font-bold text-xs uppercase ${filter === 'all' ? 'bg-violet-500 text-white shadow-md' : 'text-slate-500'}`}>All</button>
-            <button onClick={() => setFilter('image')} className={`px-4 py-2 rounded-xl font-bold text-xs uppercase ${filter === 'image' ? 'bg-violet-500 text-white shadow-md' : 'text-slate-500'}`}>Images</button>
-            <button onClick={() => setFilter('model')} className={`px-4 py-2 rounded-xl font-bold text-xs uppercase ${filter === 'model' ? 'bg-violet-500 text-white shadow-md' : 'text-slate-500'}`}>3D Models</button>
-          </div>
+          {tab === 'uploads' && (
+            <div className="flex gap-1 p-1 bg-white border border-slate-200 rounded-xl">
+              {(['all', 'image', 'model'] as const).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFilter(f)}
+                  className={`px-3 py-1 rounded-lg font-bold text-xs uppercase ${
+                    filter === f ? 'bg-violet-600 text-white' : 'text-slate-500'
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          )}
 
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="px-6 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-2xl shadow-lg flex items-center gap-2 transition-transform active:scale-95"
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-2 shrink-0"
           >
-            <Upload size={20} /> IMPORT FILE
+            <Upload size={15} /> Upload SVG / PNG / GLB
           </button>
-          <input type="file" ref={fileInputRef} className="hidden" accept="image/*,.glb,.gltf" onChange={handleFileUpload} />
+          <input type="file" ref={fileInputRef} className="hidden" accept="image/*,.svg,.glb,.gltf" onChange={handleFileUpload} />
         </div>
 
-        {/* Asset Grid */}
-        <div className="flex-1 overflow-y-auto p-8 bg-white custom-scrollbar">
-          {filteredAssets.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400 opacity-60">
-              <div className="text-7xl mb-4">🎨</div>
-              <p className="text-xl font-bold text-slate-600 text-center px-8">No assets here yet!</p>
-              <p className="text-sm text-slate-400 mt-2 text-center px-8">Import cool PNG images or 3D models to use in your project.</p>
+        {/* Grid */}
+        <div className="flex-1 overflow-y-auto p-6 bg-white custom-scrollbar">
+          {tab === 'library' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-4">
+              {filteredLibrary.map((sprite) => (
+                <button
+                  key={sprite.id}
+                  onClick={() => selectLibrarySprite(sprite.dataUri)}
+                  className="group bg-slate-50 rounded-2xl border border-slate-200 hover:border-violet-500 hover:shadow-md transition-all p-3 flex flex-col items-center text-center"
+                >
+                  <div className="w-20 h-20 flex items-center justify-center mb-2">
+                    <img src={sprite.dataUri} alt={sprite.name} className="w-16 h-16 object-contain group-hover:scale-110 transition-transform" />
+                  </div>
+                  <span className="text-xs font-bold text-slate-800">{sprite.name}</span>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 mt-0.5">{sprite.category}</span>
+                </button>
+              ))}
+            </div>
+          ) : filteredAssets.length === 0 ? (
+            <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-slate-400">
+              <div className="w-16 h-16 rounded-2xl bg-violet-50 text-violet-500 flex items-center justify-center mb-3">
+                <ImageIcon size={32} />
+              </div>
+              <p className="text-lg font-bold text-slate-700 text-center">No uploaded assets yet</p>
+              <p className="text-xs text-slate-500 mt-1 text-center max-w-sm">
+                Upload your own transparent PNGs, SVG vectors, or GLB 3D models, or save sprites from the SVG Studio.
+              </p>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-4 px-6 py-2 bg-violet-500 hover:bg-violet-600 text-white font-bold rounded-xl transition-all shadow-lg active:scale-95 text-sm"
+                className="mt-4 px-5 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-bold rounded-xl text-xs inline-flex items-center gap-2"
               >
-                <Upload size={16} className="inline mr-2" /> IMPORT YOUR FIRST FILE
+                <Upload size={14} /> Upload First Asset
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
               {filteredAssets.map((asset) => (
                 <div
                   key={asset.id}
                   onClick={() => selectAsset(asset)}
-                  className="group relative bg-slate-50 rounded-3xl border-2 border-slate-100 overflow-hidden cursor-pointer hover:border-violet-500 hover:shadow-xl transition-all"
+                  className="group relative bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden cursor-pointer hover:border-violet-500 hover:shadow-md transition-all"
                 >
-                  {/* Preview */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeAsset(asset.id);
+                    }}
+                    aria-label={`Delete ${asset.name}`}
+                    className="absolute top-2 right-2 z-10 p-1.5 rounded-lg bg-white/90 text-slate-500 hover:text-rose-600 hover:bg-rose-50 shadow-sm"
+                  >
+                    <Trash2 size={13} />
+                  </button>
                   <div className="aspect-square flex items-center justify-center p-4 bg-white">
                     {asset.type === 'image' ? (
-                      <img src={asset.url} className="max-w-full max-h-full object-contain drop-shadow-md" alt={asset.name} loading="lazy" />
+                      <img src={asset.url} className="max-w-full max-h-full object-contain" alt={asset.name} loading="lazy" />
                     ) : (
-                      <Box size={48} className="text-violet-400" />
+                      <Box size={40} className="text-violet-500" />
                     )}
                   </div>
-
-                  {/* Label */}
-                  <div className="p-3 border-t border-slate-100 bg-white">
+                  <div className="p-2.5 border-t border-slate-100 bg-white">
                     <p className="text-xs font-bold text-slate-700 truncate">{asset.name}</p>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{asset.type}</p>
-                  </div>
-
-                  {/* Hover Overlay */}
-                  <div className="absolute inset-0 bg-violet-500/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                    <div className="bg-white text-violet-600 px-4 py-1 rounded-full font-black text-[10px] shadow-lg translate-y-2 group-hover:translate-y-0 transition-transform">
-                      USE ASSET
-                    </div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">{asset.type}</p>
                   </div>
                 </div>
               ))}
@@ -150,11 +251,11 @@ const AssetManagerModal: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 flex justify-between items-center border-t border-slate-100 px-8">
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-            <Box size={14} /> Total Assets: {assets.length}
-          </p>
-          <p className="text-[10px] font-black text-violet-500 italic">PRO TIP: Use transparent PNGs for better game characters!</p>
+        <div className="px-6 py-3 bg-slate-50 flex justify-between items-center border-t border-slate-200 text-xs text-slate-500">
+          <span className="font-semibold flex items-center gap-1.5">
+            <Box size={14} /> Saved Project Assets: {assets.length}
+          </span>
+          <span className="font-semibold text-violet-600">Tip: SVG sprites stay sharp at any zoom level.</span>
         </div>
       </div>
     </div>

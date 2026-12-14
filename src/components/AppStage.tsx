@@ -105,7 +105,7 @@ const AppStage: React.FC<AppStageProps> = React.memo(({ appState, onNavigate, on
     };
 
     return (
-      <div className="relative w-[340px] h-[680px] bg-slate-900 rounded-[3.5rem] shadow-2xl border-[10px] border-slate-800 overflow-hidden shrink-0 animate-in zoom-in-95 duration-500">
+      <div className="relative w-full max-w-[330px] h-[560px] max-h-[calc(100vh-140px)] bg-slate-900 rounded-[2.75rem] shadow-2xl border-[10px] border-slate-800 overflow-hidden shrink-0 animate-in zoom-in-95 duration-300">
            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-44 h-7 bg-slate-900 rounded-b-2xl z-50 pointer-events-none flex justify-center items-end pb-1.5"><div className="w-16 h-1 bg-slate-800 rounded-full"></div></div>
            
            <div className="w-full h-full bg-white relative overflow-hidden flex flex-col" style={{ backgroundColor: appState.backgroundColor }}>
@@ -127,6 +127,12 @@ const AppStage: React.FC<AppStageProps> = React.memo(({ appState, onNavigate, on
                         transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease',
                       }}
                     >
+                        {elementsToRender.length === 0 && (
+                            <div className="flex-1 flex flex-col items-center justify-center text-center py-12 px-4 text-slate-400">
+                                <p className="font-bold text-sm text-slate-600 mb-1">Your App Screen is Ready</p>
+                                <p className="text-xs">Add Text, Button, Input, or Progress blocks and press RUN to see your app come alive.</p>
+                            </div>
+                        )}
                         {elementsToRender.map((el: any) => (
                             <div key={el.id} className="animate-pop-in">
                                 {el.type === 'button' && (
@@ -214,9 +220,36 @@ const AppStage: React.FC<AppStageProps> = React.memo(({ appState, onNavigate, on
                                     </p>
                                 )}
                                 
+                                {el.type === 'checkbox' && (
+                                    <label className="w-full flex items-center gap-3 p-3.5 bg-white border border-slate-200 rounded-2xl shadow-sm cursor-pointer hover:bg-slate-50">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(appState.variables[el.variableName])}
+                                            onChange={(e) => handleInputChange(el.variableName, e.target.checked)}
+                                            className="w-5 h-5 accent-violet-600 rounded"
+                                        />
+                                        <span className="font-semibold text-sm text-slate-700">{el.content}</span>
+                                    </label>
+                                )}
+
+                                {el.type === 'progress' && (
+                                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+                                        <div className="flex justify-between text-xs font-bold text-slate-600">
+                                            <span>{el.content || 'Progress'}</span>
+                                            <span>{Math.max(0, Math.min(100, Number(el.value ?? 50)))}%</span>
+                                        </div>
+                                        <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                            <div
+                                                className="h-full bg-gradient-to-r from-violet-500 to-emerald-500 rounded-full transition-all duration-300"
+                                                style={{ width: `${Math.max(0, Math.min(100, Number(el.value ?? 50)))}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
                                 {el.type === 'divider' && <div className="h-px bg-slate-200 my-2" />}
                                 
-                                {el.type === 'spacer' && <div style={{ height: `${el.max || 20  }px` }} />}
+                                {el.type === 'spacer' && <div style={{ height: `${el.value || el.max || 20}px` }} />}
                             </div>
                         ))}
                     </div>

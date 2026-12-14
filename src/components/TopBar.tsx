@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { MODE_CONFIG } from '../constants';
 import { AppMode } from '../types';
 import {
-  Home, Undo2, Redo2, Bug, StepForward, Pause, Play, Check, RotateCcw, Menu, HelpCircle, Globe, Code2, Box, Square, Users, Radio, ShoppingBag, AlertCircle, MoreHorizontal, Download, UploadCloud, Camera, FolderPlus, Images
+  Home, Undo2, Redo2, Bug, StepForward, Pause, Play, Check, RotateCcw, Menu, HelpCircle, Globe, Code2, Box, Square, Users, Radio, ShoppingBag, AlertCircle, MoreHorizontal, Download, UploadCloud, Camera, FolderPlus, Images, Star, Coins
 } from 'lucide-react';
 import { exportToStandaloneHTML } from '../services/standaloneExporter';
 import { exportToDatapack, exportToMCWorld } from '../services/minecraftExporter';
@@ -59,7 +59,7 @@ const TopBar: React.FC<TopBarProps> = ({
     setLeftPanelWidth, leftPanelWidth,
     circuitComponents, pcbColor, isLive, setIsLive,
     setShowMarketplace, commands, customAccentColor,
-    setShowAddToStudio, setShowGallery,
+    setShowAddToStudio, setShowGallery, renameProject, userProfile,
   } = useStore();
   
   const { t } = useTranslation();
@@ -97,7 +97,7 @@ const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <div className="h-14 glass border-b border-slate-200 flex items-center justify-between px-3 md:px-4 shrink-0 z-40 overflow-x-auto">
+    <div className="h-14 glass border-b border-slate-200 flex items-center justify-between px-3 md:px-4 shrink-0 z-40 relative">
       <div className="flex items-center gap-2 md:gap-3 min-w-0">
         <button
           onClick={() => setLeftPanelWidth(leftPanelWidth === 0 ? 280 : 0)}
@@ -122,9 +122,11 @@ const TopBar: React.FC<TopBarProps> = ({
             {React.createElement(MODE_CONFIG[mode].icon, { size: 14 })}
           </div>
           <input
+            type="text"
             value={currentProject?.name || 'Untitled'}
-            onChange={(e) => currentProject && setProject({ ...currentProject, name: e.target.value })}
-            className="bg-transparent font-bold text-sm outline-none hover:bg-white/50 px-2 py-1 rounded transition-colors truncate max-w-[140px] sm:max-w-[200px]"
+            onChange={(e) => currentProject && renameProject(e.target.value)}
+            aria-label="Project name"
+            className="bg-transparent font-bold text-sm outline-none hover:bg-white/50 focus:bg-white px-2 py-1 rounded transition-colors truncate max-w-[140px] sm:max-w-[200px]"
             style={{ color: customAccentColor }}
           />
         </div>
@@ -228,7 +230,7 @@ const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        <div className="relative sm:hidden">
+        <div className="relative md:hidden">
           <button
             onClick={() => setShowOverflow(!showOverflow)}
             className="p-2.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors active:scale-95"
@@ -303,10 +305,11 @@ const TopBar: React.FC<TopBarProps> = ({
 
       <div className="flex items-center gap-1">
         <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-slate-100 rounded-xl text-xs font-bold text-slate-600 mr-2">
-          <span className="text-amber-500">⭐</span>
-          <span>LVL {useStore.getState().userProfile?.level || 1}</span>
-          <span className="text-slate-400">|</span>
-          <span className="text-emerald-500">🪙 {getChallengeProgress().totalCoinsEarned}</span>
+          <Star size={14} className="text-amber-500 fill-amber-500" />
+          <span>LVL {userProfile?.level || 1}</span>
+          <span className="text-slate-300">|</span>
+          <Coins size={14} className="text-emerald-600" />
+          <span className="text-emerald-700">{userProfile?.coins ?? 0}</span>
         </div>
         <button onClick={undo} className="p-2.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 hidden sm:flex" title={t('topbar.undo')} aria-label="Undo"><Undo2 size={16} /></button>
         <button onClick={redo} className="p-2.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 hidden sm:flex" title={t('topbar.redo')} aria-label="Redo"><Redo2 size={16} /></button>

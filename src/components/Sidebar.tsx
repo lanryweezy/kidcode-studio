@@ -11,13 +11,16 @@ import { Skeleton } from './ui/Skeleton';
 import {
     Search, ChevronDown, ChevronRight, Layout, Plus, Palette, Square,
     ToggleLeft, SlidersHorizontal, PanelTop, Trash2, Ghost, Paintbrush,
-    Loader2, Sparkles, MessageSquare, Terminal, Pencil, Image, Code2, Download, FileCode, Music, Mic, Box, Film, Headphones, Scissors
+    Loader2, Sparkles, MessageSquare, Terminal, Pencil, Image, Code2, Download, FileCode, Music, Mic, Box, Film, Headphones, Scissors, PenTool, FolderOpen, Flame
 } from 'lucide-react';
 import { useToast } from './ui/Toast';
 import { exportToPython, exportToJavaScript } from '../services/codeExporter';
 import AnimationSequencer from './AnimationSequencer';
 import MissionProgress from './MissionProgress';
+import SettingsModal from './SettingsModal';
 import { useBlockDrag } from '../hooks/useBlockDrag';
+import { playSoundEffect } from '../services/soundService';
+import { SVG_SPRITE_LIBRARY } from '../services/svgSpriteLibrary';
 
 const useDebounce = <T,>(value: T, delay: number): T => {
     const [debouncedValue, setDebouncedValue] = useState(value);
@@ -28,7 +31,15 @@ const useDebounce = <T,>(value: T, delay: number): T => {
     return debouncedValue;
 };
 
-const DraggableBlockItem: React.FC<{ def: any; style?: React.CSSProperties; className?: string }> = React.memo(({ def, style, className }) => {
+const BEGINNER_CATEGORIES: Record<AppMode, string[]> = {
+    [AppMode.GAME]: ['Control', 'Motion', 'Looks', 'Actions', 'Sound', 'Events', 'Data'],
+    [AppMode.APP]: ['Navigation', 'Design', 'Widgets', 'Actions', 'Data', 'Math', 'Control'],
+    [AppMode.HARDWARE]: ['Control', 'Output', 'Display', 'Sound', 'Input', 'Data'],
+    [AppMode.MINECRAFT]: ['World', 'Entities', 'Items', 'Effects', 'Control'],
+    [AppMode.CAD]: ['Shapes', 'Operations', 'Control'],
+};
+
+const DraggableBlockItem: React.FC<{ def: any; onQuickAdd?: (def: any) => void; style?: React.CSSProperties; className?: string }> = React.memo(({ def, onQuickAdd, style, className }) => {
     const itemRef = useRef<HTMLDivElement>(null);
     const { handlePointerDown, handleTouchMove, handleTouchEnd } = useBlockDrag({
         blockDef: def,
@@ -39,17 +50,32 @@ const DraggableBlockItem: React.FC<{ def: any; style?: React.CSSProperties; clas
     return (
         <div
             ref={itemRef}
-            className={`flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-white cursor-grab active:cursor-grabbing hover:border-violet-300 transition-all ${className || ''}`}
+            className={`group flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-white cursor-grab active:cursor-grabbing hover:border-violet-300 hover:shadow-sm transition-all ${className || ''}`}
             style={style}
             onPointerDown={handlePointerDown}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
         >
-            <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-white ${def.color} shadow-sm`}>{React.createElement(def.icon as React.ComponentType<any>, { size: 14 })}</div>
+            <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 ${def.color} shadow-sm`}>{React.createElement(def.icon as React.ComponentType<any>, { size: 14 })}</div>
             <div className="flex-1 min-w-0">
-                <span className="font-semibold text-xs text-slate-700 block">{def.label}</span>
-                {def.description && <span className="text-[10px] text-slate-400 leading-snug line-clamp-2 block">{def.description}</span>}
+                <span className="font-semibold text-xs text-slate-700 block truncate">{def.label}</span>
+                {def.description && <span className="text-[10px] text-slate-400 leading-snug line-clamp-1 block">{def.description}</span>}
             </div>
+            {onQuickAdd && (
+                <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickAdd(def);
+                    }}
+                    title={`Add ${def.label} block`}
+                    aria-label={`Add ${def.label} block`}
+                    className="w-6 h-6 rounded-md bg-slate-100 hover:bg-violet-600 text-slate-500 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+                >
+                    <Plus size={13} />
+                </button>
+            )}
         </div>
     );
 });
@@ -60,13 +86,27 @@ const SidebarTabContent: React.FC<any> = ({
     isBlockListLoading, groupedBlocks, groupedComponents,
     circuitSearch, setCircuitSearch, expandedCategories, setExpandedCategories,
     pythonCode, jsCode, toast,
-    spriteState, handleGenerateSprite, isGeneratingSprite,
-    handleAppendCode, handleReplaceCode,
-    setShowPixelEditor, setShowParticleEditor, setShowMusicStudio,
+    spriteState, updateSpriteState, handleGenerateSprite, isGeneratingSprite,
+    handleAppendCode, handleReplaceCode, handleQuickAddBlock, handleQuickAddPart,
+    setShowPixelEditor, setShowVectorEditor, setShowParticleEditor, setShowMusicStudio,
     setShowSoundRecorder, setShowAssetManager, setShowAI3DCreator,
     setShowMusicGenerator, setShowSpriteExtractor,
+    highContrast, setHighContrast, beginnerMode, setBeginnerMode,
+    handleExportProjectJson, handleImportProjectJson,
 }) => {
     const { t } = useTranslation();
+    if (activeTab === 'settings') {
+        return (
+            <div className="flex-1 flex flex-col min-h-0 tab-fade-in">
+                <SettingsModal
+                    highContrast={highContrast}
+                    setHighContrast={setHighContrast}
+                    onExport={handleExportProjectJson}
+                    onImport={handleImportProjectJson}
+                />
+            </div>
+        );
+    }
     if (activeTab === 'export') {
         return (
                         <div className="flex-1 overflow-y-auto p-4 custom-scrollbar scroll-touch bg-slate-50 min-h-0 tab-fade-in">
@@ -103,26 +143,56 @@ const SidebarTabContent: React.FC<any> = ({
         return <div className="flex-1 flex flex-col min-h-0 tab-fade-in"><AIChat currentMode={mode} onAppendCode={handleAppendCode} onReplaceCode={handleReplaceCode} /></div>;
     }
     if (activeTab === 'design' && mode === AppMode.APP) {
+        const quickAppWidgets: Array<{ name: string; type: CommandType; params: Record<string, any> }> = [
+            { name: 'Text', type: CommandType.ADD_TEXT_BLOCK, params: { text: 'Welcome to my app!', color: '#1e293b' } },
+            { name: 'Button', type: CommandType.ADD_BUTTON, params: { text: 'Tap Me', message: 'Great job!' } },
+            { name: 'Input', type: CommandType.ADD_INPUT, params: { text: 'Type your name...', varName: 'userInput' } },
+            { name: 'Image', type: CommandType.ADD_IMAGE, params: { text: SVG_SPRITE_LIBRARY[0].dataUri } },
+            { name: 'Switch', type: CommandType.ADD_SWITCH, params: { text: 'Enable Option', varName: 'toggle1' } },
+            { name: 'Progress', type: CommandType.ADD_PROGRESS, params: { text: 'Goal Progress', value: 65 } },
+        ];
         return (
             <div className="flex flex-col h-full bg-slate-50 tab-fade-in">
                 <div className="p-4 bg-white border-b border-slate-200">
                     <h3 className="font-bold text-slate-800 flex items-center gap-2"><Layout className="text-blue-500" size={16} /> {t('sidebar.appDesigner')}</h3>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar scroll-touch">
-                    <button className="w-full py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 mb-4">
+                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar scroll-touch space-y-4">
+                    <button
+                        onClick={() => {
+                            const screenNum = Object.keys(useStore.getState().appState.screens || {}).length + 1;
+                            const nextScreen = `screen${screenNum}`;
+                            handleAppendCode([{ id: crypto.randomUUID(), type: CommandType.CREATE_SCREEN, params: { text: nextScreen } }]);
+                            toast('success', `Added ${nextScreen} block!`);
+                        }}
+                        className="w-full py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2"
+                    >
                         <Plus size={16} /> {t('sidebar.addNewScreen')}
                     </button>
-                    <div className="bg-white p-3 rounded-xl border border-slate-200 mb-4">
-                        <h4 className="font-semibold text-slate-600 text-xs uppercase mb-3">{t('sidebar.uiComponents')}</h4>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200">
+                        <h4 className="font-semibold text-slate-600 text-xs uppercase mb-3">{t('sidebar.uiComponents')} (Tap to Add)</h4>
                         <div className="grid grid-cols-2 gap-2">
-                            {['Text', 'Button', 'Input', 'Image'].map(name => (
-                                <button key={name} className="flex items-center gap-2 p-2 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors">
-                                    <Square className="text-slate-500" size={16} />
-                                    <span className="text-xs font-medium">{name}</span>
+                            {quickAppWidgets.map((w) => (
+                                <button
+                                    key={w.name}
+                                    onClick={() => {
+                                        handleAppendCode([{ id: crypto.randomUUID(), type: w.type, params: w.params }]);
+                                        playSoundEffect('click');
+                                        toast('success', `Added ${w.name} widget block!`);
+                                    }}
+                                    className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg hover:bg-violet-50 hover:border-violet-300 transition-colors text-left"
+                                >
+                                    <Square className="text-violet-500 shrink-0" size={14} />
+                                    <span className="text-xs font-semibold text-slate-700">{w.name}</span>
                                 </button>
                             ))}
                         </div>
                     </div>
+                    <button
+                        onClick={() => setShowAssetManager(true)}
+                        className="w-full py-2.5 bg-white border border-slate-200 hover:border-violet-300 text-slate-700 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2"
+                    >
+                        <FolderOpen size={15} className="text-violet-600" /> Manage Images &amp; SVG Assets
+                    </button>
                 </div>
             </div>
         );
@@ -137,22 +207,62 @@ const SidebarTabContent: React.FC<any> = ({
                     </div>
                 </div>
                 {designTab === 'sprite' ? (
-                        <div className="flex-1 overflow-y-auto p-4 custom-scrollbar scroll-touch">
-                            <div className="aspect-square bg-white rounded-xl border border-slate-200 mb-4 flex items-center justify-center relative overflow-hidden">
+                    <div className="flex-1 overflow-y-auto p-4 custom-scrollbar scroll-touch space-y-4">
+                        <div className="aspect-square bg-white rounded-2xl border border-slate-200 flex items-center justify-center relative overflow-hidden">
                             {spriteState.texture ? (
-                                <img src={spriteState.texture} className="max-w-[80%] max-h-[80%] object-contain" alt="Sprite Texture" loading="lazy" />
+                                <img src={spriteState.texture} className="max-w-[78%] max-h-[78%] object-contain" alt="Active Sprite" loading="lazy" />
                             ) : (
-                                <span className="text-5xl">{spriteState.emoji}</span>
+                                <img src={SVG_SPRITE_LIBRARY[0].dataUri} className="max-w-[72%] max-h-[72%] object-contain" alt="Default Rocket Sprite" />
                             )}
                         </div>
+
                         <div className="grid grid-cols-2 gap-2">
-                            <button onClick={() => setShowPixelEditor(true)} className="flex items-center justify-center gap-1.5 p-3 bg-white border border-slate-200 rounded-xl text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors">
-                                <Paintbrush size={16} /> Draw
+                            <button onClick={() => setShowVectorEditor(true)} className="flex items-center justify-center gap-1.5 p-2.5 bg-violet-600 text-white font-semibold text-xs rounded-xl hover:bg-violet-700 transition-colors">
+                                <PenTool size={14} /> SVG Studio
                             </button>
-                            <button onClick={handleGenerateSprite} disabled={isGeneratingSprite} className="flex items-center justify-center gap-1.5 p-3 bg-violet-600 text-white font-semibold text-xs rounded-xl hover:bg-violet-700 transition-colors">
-                                {isGeneratingSprite ? <Loader2 className="animate-spin" size={16} /> : <Sparkles size={16} />}
-                                AI Generate
+                            <button onClick={() => setShowPixelEditor(true)} className="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors">
+                                <Paintbrush size={14} /> Pixel Art
                             </button>
+                            <button onClick={handleGenerateSprite} disabled={isGeneratingSprite} className="flex items-center justify-center gap-1.5 p-2.5 bg-indigo-600 text-white font-semibold text-xs rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50">
+                                {isGeneratingSprite ? <Loader2 className="animate-spin" size={14} /> : <Sparkles size={14} />}
+                                AI Sprite
+                            </button>
+                            <button onClick={() => setShowSpriteExtractor(true)} className="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors">
+                                <Scissors size={14} /> Slicer
+                            </button>
+                            <button onClick={() => setShowAssetManager(true)} className="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors">
+                                <FolderOpen size={14} /> Assets
+                            </button>
+                            <button onClick={() => setShowParticleEditor(true)} className="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors">
+                                <Flame size={14} /> FX Particles
+                            </button>
+                            <button onClick={() => setShowAI3DCreator(true)} className="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors">
+                                <Box size={14} /> 3D Voxels
+                            </button>
+                            <button onClick={() => setShowMusicGenerator(true)} className="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors">
+                                <Music size={14} /> Music AI
+                            </button>
+                        </div>
+
+                        <div className="bg-white p-3 rounded-xl border border-slate-200">
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                                Quick Vector Sprites
+                            </h4>
+                            <div className="grid grid-cols-4 gap-1.5">
+                                {SVG_SPRITE_LIBRARY.slice(0, 12).map((sp) => (
+                                    <button
+                                        key={sp.id}
+                                        onClick={() => {
+                                            updateSpriteState({ texture: sp.dataUri, frames: [], currentAnimation: null, emoji: '' });
+                                            playSoundEffect('click');
+                                        }}
+                                        title={sp.name}
+                                        className="p-1.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-violet-400 hover:bg-violet-50 transition-colors flex items-center justify-center"
+                                    >
+                                        <img src={sp.dataUri} alt={sp.name} className="w-8 h-8 object-contain" />
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 ) : (
@@ -184,14 +294,20 @@ const SidebarTabContent: React.FC<any> = ({
                                 <div className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100 mb-4' : 'grid-rows-[0fr] opacity-0'}`}>
                                     <div className="overflow-hidden">
                                         <div className="space-y-1.5 py-1">
-                                            {filtered.map((comp: any, idx: number) => (
-                                                <div key={comp.type} draggable onDragStart={(e) => { e.dataTransfer.setData('application/json', JSON.stringify(comp)); }} className={`flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-white cursor-grab active:cursor-grabbing hover:border-violet-300 transition-all ${isExpanded ? 'animate-in slide-in-from-left-4 fade-in duration-200' : ''}`}
-                                                     style={{ animationDelay: `${idx * 30}ms` }}>
+                                            {filtered.map((comp: any) => (
+                                                <div
+                                                    key={comp.type}
+                                                    draggable
+                                                    onClick={() => handleQuickAddPart?.(comp)}
+                                                    onDragStart={(e) => { e.dataTransfer.setData('application/json', JSON.stringify(comp)); }}
+                                                    className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-violet-300 transition-all"
+                                                >
                                                     <ComponentThumbnail type={comp.type} />
-                                                    <div className="flex flex-col min-w-0">
-                                                        <span className="font-semibold text-sm text-slate-700">{comp.label}</span>
-                                                        <span className="text-[10px] text-slate-400 leading-snug line-clamp-2">{comp.description}</span>
+                                                    <div className="flex flex-col min-w-0 flex-1">
+                                                        <span className="font-semibold text-xs text-slate-700 truncate">{comp.label}</span>
+                                                        <span className="text-[10px] text-slate-400 leading-snug line-clamp-1">{comp.description}</span>
                                                     </div>
+                                                    <Plus size={14} className="text-slate-400 shrink-0" />
                                                 </div>
                                             ))}
                                         </div>
@@ -206,8 +322,22 @@ const SidebarTabContent: React.FC<any> = ({
     }
     return (
         <div id="sidebar-blocks" className="flex-1 flex flex-col min-h-0 tab-fade-in">
-            <div className="p-4 border-b border-slate-200">
-                <h3 className="font-bold text-slate-700 text-sm mb-2">{t('sidebar.blockLibrary')}</h3>
+            <div className="p-4 border-b border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-slate-700 text-sm">{t('sidebar.blockLibrary')}</h3>
+                    <button
+                        type="button"
+                        onClick={() => setBeginnerMode(!beginnerMode)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
+                            beginnerMode
+                                ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                                : 'bg-violet-100 text-violet-700 hover:bg-violet-200'
+                        }`}
+                        title="Toggle between focused starter blocks and all advanced blocks"
+                    >
+                        {beginnerMode ? 'Kid Mode' : 'All Blocks'}
+                    </button>
+                </div>
                 <div className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input type="text" placeholder={t('sidebar.searchBlocks')} value={localSearch} onChange={(e) => setLocalSearch(e.target.value)} className="w-full bg-slate-50 pl-9 pr-3 py-2 rounded-lg text-sm outline-none border border-slate-200 focus:border-violet-400 sculpted-inset" />
@@ -225,53 +355,70 @@ const SidebarTabContent: React.FC<any> = ({
                             <Skeleton key={i} height="48px" rounded="rounded-xl" />
                         ))}
                     </div>
-                ) : !blockSearch && (
-                    <div className="mb-6">
-                        <h4 className="font-bold text-slate-700 text-xs mb-3">{t('home.starterBlocks')}</h4>
-                        <div className="grid grid-cols-1 gap-1.5">
-                            {groupedBlocks['Events']?.slice(0, 2).map((def: any) => (
-                                <DraggableBlockItem key={def.type} def={def} />
-                            ))}
-                            {groupedBlocks['Motion']?.slice(0, 2).map((def: any) => (
-                                <DraggableBlockItem key={def.type} def={def} />
-                            ))}
-                        </div>
-                    </div>
-                )}
-                {(Object.entries(groupedBlocks) as [string, any[]][]).map(([category, blocks]) => {
-                    const filtered = blocks.filter((b: any) => b.label.toLowerCase().includes(blockSearch.toLowerCase()));
-                    if (filtered.length === 0) return null;
-                    const isExpanded = expandedCategories[category] !== false;
-                    const isStarterCategory = category === 'Events' || category === 'Motion';
-                    if (!blockSearch && isStarterCategory) return null;
-                    return (
-                        <div key={category} className="mb-2 border-b border-slate-100 pb-2 last:border-b-0">
-                            <button onClick={() => setExpandedCategories({ ...expandedCategories, [category]: !isExpanded })} className="section-heading flex items-center justify-between w-full text-xs font-bold uppercase text-slate-400 mb-2 hover:text-slate-600 transition-colors group">
-                                <span className="flex items-center gap-2">
-                                    {category}
-                                    <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">{filtered.length}</span>
-                                </span>
-                                <span className={`transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'}`}><ChevronDown size={14} /></span>
-                            </button>
-                            <div className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100 mb-4' : 'grid-rows-[0fr] opacity-0'}`}>
-                                <div className="overflow-hidden">
-                                    <div className="space-y-1.5 py-1">
-                                        {filtered.map((def: any, idx: number) => (
-                                            <DraggableBlockItem
-                                                key={def.type}
-                                                def={def}
-                                                className={isExpanded ? 'animate-in slide-in-from-left-4 fade-in duration-200' : ''}
-                                                style={{ animationDelay: `${idx * 25}ms` }}
-                                            />
-                                        ))}
-                                    </div>
+                ) : (
+                    <>
+                        {!blockSearch && (AVAILABLE_BLOCKS[mode as AppMode] || []).length > 0 && (
+                            <div className="mb-3 pb-3 border-b border-slate-200">
+                                <div className="flex items-center justify-between mb-2">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-violet-600 flex items-center gap-1.5">
+                                        <Sparkles size={12} /> {t('home.starterBlocks')}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 font-medium">Click + or drag</span>
+                                </div>
+                                <div className="space-y-1.5">
+                                    {(AVAILABLE_BLOCKS[mode as AppMode] || []).slice(0, 4).map((def: any) => (
+                                        <DraggableBlockItem
+                                            key={`starter-${def.type}`}
+                                            def={def}
+                                            onQuickAdd={handleQuickAddBlock}
+                                            className="border-violet-100 bg-violet-50/40"
+                                        />
+                                    ))}
                                 </div>
                             </div>
-                        </div>
-                    );
-                })}
+                        )}
+                        {(Object.entries(groupedBlocks) as [string, any[]][]).map(([category, blocks]) => {
+                            if (beginnerMode && !blockSearch && !(BEGINNER_CATEGORIES[mode as AppMode] || []).includes(category)) {
+                                return null;
+                            }
+                            const filtered = blocks.filter((b: any) =>
+                                b.label.toLowerCase().includes(blockSearch.toLowerCase()) ||
+                                (b.description && b.description.toLowerCase().includes(blockSearch.toLowerCase()))
+                            );
+                            if (filtered.length === 0) return null;
+                            const isExpanded = expandedCategories[category] !== false;
+                            return (
+                                <div key={category} className="mb-2 border-b border-slate-100 pb-2 last:border-b-0">
+                                    <button onClick={() => setExpandedCategories({ ...expandedCategories, [category]: !isExpanded })} className="section-heading flex items-center justify-between w-full text-xs font-bold uppercase text-slate-400 mb-2 hover:text-slate-600 transition-colors group">
+                                        <span className="flex items-center gap-2">
+                                            {category}
+                                            <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">{filtered.length}</span>
+                                        </span>
+                                        <span className={`transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'}`}><ChevronDown size={14} /></span>
+                                    </button>
+                                    <div className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100 mb-3' : 'grid-rows-[0fr] opacity-0'}`}>
+                                        <div className="overflow-hidden">
+                                            <div className="space-y-1.5 py-1">
+                                                {filtered.map((def: any) => (
+                                                    <DraggableBlockItem
+                                                        key={def.type}
+                                                        def={def}
+                                                        onQuickAdd={handleQuickAddBlock}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </>
+                )}
                 {blockSearch && (Object.entries(groupedBlocks) as [string, any[]][]).every(([_, blocks]) =>
-                    blocks.filter((b: any) => b.label.toLowerCase().includes(blockSearch.toLowerCase())).length === 0
+                    blocks.filter((b: any) =>
+                        b.label.toLowerCase().includes(blockSearch.toLowerCase()) ||
+                        (b.description && b.description.toLowerCase().includes(blockSearch.toLowerCase()))
+                    ).length === 0
                 ) && (
                     <div className="text-center py-8 px-4">
                         <Search size={28} className="mx-auto text-slate-300 mb-3" />
@@ -343,6 +490,7 @@ const Sidebar: React.FC<any> = ({
         spriteState, updateSpriteState,
         commands,
         setShowPixelEditor,
+        setShowVectorEditor,
         setShowParticleEditor,
         setShowMusicStudio,
         setShowSoundRecorder,
@@ -356,7 +504,81 @@ const Sidebar: React.FC<any> = ({
         setShowStats,
         activeMission, setActiveMission,
         highContrast, setHighContrast,
+        beginnerMode, setBeginnerMode,
+        circuitComponents, setCircuitComponents,
+        setProject,
     } = useStore();
+
+    const handleQuickAddBlock = useCallback((def: BlockDefinition) => {
+        handleAppendCode([{
+            id: crypto.randomUUID(),
+            type: def.type,
+            params: { ...def.defaultParams },
+        }]);
+        playSoundEffect('click');
+    }, [handleAppendCode]);
+
+    const handleQuickAddPart = useCallback((comp: any) => {
+        const count = circuitComponents.length;
+        const col = count % 3;
+        const row = Math.floor(count / 3);
+        const newPart = {
+            id: crypto.randomUUID(),
+            type: comp.type,
+            label: comp.label,
+            x: 65 + col * 80,
+            y: 65 + (row % 3) * 80,
+            pin: Math.min(13, count % 14),
+            rotation: 0,
+        };
+        setCircuitComponents([...circuitComponents, newPart as any]);
+        playSoundEffect('click');
+        toast('success', `Placed ${comp.label} on workbench!`);
+    }, [circuitComponents, setCircuitComponents, toast]);
+
+    const handleExportProjectJson = useCallback(() => {
+        const state = useStore.getState();
+        const payload = state.currentProject
+            ? {
+                ...state.currentProject,
+                data: {
+                    commands: state.commands,
+                    hardwareState: state.hardwareState,
+                    spriteState: state.spriteState,
+                    appState: state.appState,
+                    circuitComponents: state.circuitComponents,
+                    wires: state.wires,
+                    pcbColor: state.pcbColor,
+                    assets: state.assets,
+                },
+            }
+            : { name: 'KidCode Project', mode: state.mode, data: { commands: state.commands } };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(payload.name || 'kidcode-project').replace(/\s+/g, '_')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }, []);
+
+    const handleImportProjectJson = useCallback((file: File) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            try {
+                const parsed = JSON.parse(String(reader.result || '{}'));
+                if (parsed && parsed.data && parsed.mode) {
+                    setProject(parsed);
+                    toast('success', `Imported "${parsed.name || 'Project'}"!`);
+                } else {
+                    toast('error', 'That file is not a valid KidCode project JSON.');
+                }
+            } catch {
+                toast('error', 'Could not read project file.');
+            }
+        };
+        reader.readAsText(file);
+    }, [setProject, toast]);
 
     useEffect(() => {
         const timer = setTimeout(() => setIsBlockListLoading(false), 200);
@@ -420,15 +642,20 @@ const Sidebar: React.FC<any> = ({
                                 circuitSearch={circuitSearch} setCircuitSearch={setCircuitSearch}
                                 expandedCategories={expandedCategories} setExpandedCategories={setExpandedCategories}
                                 pythonCode={pythonCode} jsCode={jsCode} toast={toast}
-                                spriteState={spriteState} handleGenerateSprite={handleGenerateSprite}
+                                spriteState={spriteState} updateSpriteState={updateSpriteState} handleGenerateSprite={handleGenerateSprite}
                                 isGeneratingSprite={isGeneratingSprite} handleAppendCode={handleAppendCode}
-                                handleReplaceCode={handleReplaceCode} setShowPixelEditor={setShowPixelEditor}
+                                handleReplaceCode={handleReplaceCode} handleQuickAddBlock={handleQuickAddBlock}
+                                handleQuickAddPart={handleQuickAddPart} setShowPixelEditor={setShowPixelEditor}
+                                setShowVectorEditor={setShowVectorEditor}
                                 setShowParticleEditor={setShowParticleEditor} setShowMusicStudio={setShowMusicStudio}
                                 setShowSoundRecorder={setShowSoundRecorder} setShowAssetManager={setShowAssetManager}
                                 setShowAI3DCreator={setShowAI3DCreator} setShowMusicGenerator={setShowMusicGenerator}
                                 setShowSpriteExtractor={setShowSpriteExtractor}
                                 appState={appState} updateAppState={updateAppState}
                                 highContrast={highContrast} setHighContrast={setHighContrast}
+                                beginnerMode={beginnerMode} setBeginnerMode={setBeginnerMode}
+                                handleExportProjectJson={handleExportProjectJson}
+                                handleImportProjectJson={handleImportProjectJson}
                             />
                         </div>
                     </div>
@@ -472,16 +699,16 @@ const Sidebar: React.FC<any> = ({
                     <div className={`${isCollapsed ? 'w-16' : 'w-72'} glass border-r border-slate-200 flex flex-col h-full transition-all duration-300 ease-in-out relative z-20 min-h-0 sculpted`}>
                         {isCollapsed ? (
                             <div className="flex flex-col items-center gap-2 p-2">
-                                <button onClick={() => { setLocalSearch(''); setIsCollapsed(false); }} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="Blocks">
+                                <button onClick={() => { setActiveTab('code'); setLocalSearch(''); setIsCollapsed(false); }} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="Blocks">
                                     <Palette size={18} className="text-slate-600" />
                                 </button>
-                                <button onClick={() => { setDesignTab('sprite'); setIsCollapsed(false); }} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="Design">
+                                <button onClick={() => { setActiveTab('design'); setDesignTab('sprite'); setIsCollapsed(false); }} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="Design">
                                     <Paintbrush size={18} className="text-slate-600" />
                                 </button>
-                                <button onClick={() => setIsCollapsed(false)} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="Export">
+                                <button onClick={() => { setActiveTab('export'); setIsCollapsed(false); }} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="Export">
                                     <Code2 size={18} className="text-slate-600" />
                                 </button>
-                                <button onClick={() => setIsCollapsed(false)} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="AI Assistant">
+                                <button onClick={() => { setActiveTab('ai'); setIsCollapsed(false); }} className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors" title="AI Assistant">
                                     <Sparkles size={18} className="text-slate-600" />
                                 </button>
                             </div>
@@ -494,15 +721,20 @@ const Sidebar: React.FC<any> = ({
                                 circuitSearch={circuitSearch} setCircuitSearch={setCircuitSearch}
                                 expandedCategories={expandedCategories} setExpandedCategories={setExpandedCategories}
                                 pythonCode={pythonCode} jsCode={jsCode} toast={toast}
-                                spriteState={spriteState} handleGenerateSprite={handleGenerateSprite}
+                                spriteState={spriteState} updateSpriteState={updateSpriteState} handleGenerateSprite={handleGenerateSprite}
                                 isGeneratingSprite={isGeneratingSprite} handleAppendCode={handleAppendCode}
-                                handleReplaceCode={handleReplaceCode} setShowPixelEditor={setShowPixelEditor}
+                                handleReplaceCode={handleReplaceCode} handleQuickAddBlock={handleQuickAddBlock}
+                                handleQuickAddPart={handleQuickAddPart} setShowPixelEditor={setShowPixelEditor}
+                                setShowVectorEditor={setShowVectorEditor}
                                 setShowParticleEditor={setShowParticleEditor} setShowMusicStudio={setShowMusicStudio}
                                 setShowSoundRecorder={setShowSoundRecorder} setShowAssetManager={setShowAssetManager}
                                 setShowAI3DCreator={setShowAI3DCreator} setShowMusicGenerator={setShowMusicGenerator}
                                 setShowSpriteExtractor={setShowSpriteExtractor}
                                 appState={appState} updateAppState={updateAppState}
                                 highContrast={highContrast} setHighContrast={setHighContrast}
+                                beginnerMode={beginnerMode} setBeginnerMode={setBeginnerMode}
+                                handleExportProjectJson={handleExportProjectJson}
+                                handleImportProjectJson={handleImportProjectJson}
                             />
                         )}
                     </div>

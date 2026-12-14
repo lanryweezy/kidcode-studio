@@ -1,12 +1,12 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Loader2, Sparkles, Bot, User, Volume2, StopCircle, Bug, Glasses, Mic, Wand2, BookOpen } from 'lucide-react';
-import { generateCodeFromPromptStream, generateSpeech, reviewCode, getFixedCode } from '../services/geminiService';
+import { Send, Loader2, Sparkles, Bot, User, Volume2, StopCircle, Bug, Glasses, Mic, Wand2, BookOpen, ShieldCheck, Settings } from 'lucide-react';
+import { generateCodeFromPromptStream, reviewCode, getFixedCode } from '../services/geminiService';
 import { AppMode, CommandBlock, CommandType } from '../types';
 import { useStore } from '../store/useStore';
 import { playSoundEffect } from '../services/soundService';
-import { startVoiceCommands, stopVoiceCommands, isVoiceListening, isVoiceRecognitionSupported } from '../services/voiceCommands';
-import { explainCodeBlocks, buildContextAwarePrompt } from '../services/aiServiceWrapper';
+import { startVoiceCommands, stopVoiceCommands, isVoiceRecognitionSupported } from '../services/voiceCommands';
+import { explainCodeBlocks, buildContextAwarePrompt, classifyPrompt } from '../services/aiServiceWrapper';
 
 interface AIChatProps {
   currentMode: AppMode;
@@ -20,25 +20,25 @@ interface Message {
 }
 
 const AIChat: React.FC<AIChatProps> = ({ currentMode, onAppendCode, onReplaceCode }) => {
+  const aiEnabled = useStore((s) => s.aiEnabled);
+  const setActiveTab = useStore((s) => s.setActiveTab);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { role: 'assistant', text: "👋 Welcome to your AI Copilot! I can help you build games, apps, and circuits. Just describe what you want to create, and I'll write the code blocks for you. Try one of the suggestions below to get started!" }
+    { role: 'assistant', text: "Welcome to your KidCode Coding Helper! Tell me what you want to build and I'll snap together starter blocks for you. Try one of the quick ideas below." }
   ]);
   const [isPlaying, setIsPlaying] = useState<number | null>(null);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState('');
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const sourceRef = useRef<AudioBufferSourceNode | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Smart suggestions based on mode
-  const suggestions = currentMode === AppMode.GAME 
-    ? ["Add a player that can jump", "Create an enemy that chases", "Add coins to collect", "Make a platformer level"]
+  const suggestions = currentMode === AppMode.GAME
+    ? ['Add a player that can jump', 'Spawn an enemy and gems', 'Add coins to collect', 'Change scene to space']
     : currentMode === AppMode.APP
-    ? ["Create a login screen", "Add a button that speaks", "Make a color picker", "Add a slider control"]
-    : ["Make an LED blink", "Read a temperature sensor", "Control a servo motor", "Display text on LCD"];
+    ? ['Create a profile screen', 'Add a button that speaks', 'Build a daily tracker', 'Add a slider control']
+    : ['Make an LED blink', 'Read a temperature sensor', 'Sweep a servo motor', 'Display text on LCD'];
 
   useEffect(() => {
     const handleVoiceAddBlock = (e: CustomEvent) => {
@@ -66,11 +66,19 @@ const AIChat: React.FC<AIChatProps> = ({ currentMode, onAppendCode, onReplaceCod
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    if (!input.trim() || isLoading || !aiEnabled) return;
 
-    const userText = input;
+    const userText = input.trim();
     setInput('');
     setMessages(prev => [...prev, { role: 'user', text: userText }]);
+
+    // Kid-safety check before sending
+    const mod = classifyPrompt(userText);
+    if (!mod.safe) {
+      setMessages(prev => [...prev, { role: 'assistant', text: mod.reason || 'Let us keep our projects friendly and focused on coding games, apps, and circuits!' }]);
+      return;
+    }
+
     setIsLoading(true);
 
     const storeState = useStore.getState();
@@ -111,12 +119,12 @@ const AIChat: React.FC<AIChatProps> = ({ currentMode, onAppendCode, onReplaceCod
       const handleReview = async () => {
           const { commands } = useStore.getState();
           if (commands.length === 0) {
-              setMessages(prev => [...prev, { role: 'assistant', text: "Your code is empty! Add some blocks first so I can review them. 😊" }]);
+              setMessages(prev => [...prev, { role: 'assistant', text: 'Your workspace is empty. Add a few blocks first so I can review them!' }]);
               return;
           }
     
           setIsLoading(true);
-          setMessages(prev => [...prev, { role: 'user', text: "Can you review my code?" }]);
+          setMessages(prev => [...prev, { role: 'user', text: 'Can you review my code?' }]);
           
                 const review = await reviewCode(commands, currentMode);
                 setMessages(prev => [...prev, { role: 'assistant', text: review }]);
@@ -126,27 +134,27 @@ const AIChat: React.FC<AIChatProps> = ({ currentMode, onAppendCode, onReplaceCod
             const handleFix = async () => {
                 const { commands } = useStore.getState();
                 if (commands.length === 0) {
-                    setMessages(prev => [...prev, { role: 'assistant', text: "Your code is empty! Add some blocks first so I can fix them. 😊" }]);
+                    setMessages(prev => [...prev, { role: 'assistant', text: 'Your workspace is empty. Add some blocks first so I can help fix them!' }]);
                     return;
                 }
 
                 setIsLoading(true);
-                setMessages(prev => [...prev, { role: 'user', text: "Can you fix my code?" }]);
+                setMessages(prev => [...prev, { role: 'user', text: 'Can you fix my code?' }]);
 
                 try {
                     const fixedCommands = await getFixedCode(commands, currentMode);
-                    if (fixedCommands && onReplaceCode) {
+                    if (fixedCommands && fixedCommands.length > 0 && onReplaceCode) {
                         onReplaceCode(fixedCommands);
-                        setMessages(prev => [...prev, { role: 'assistant', text: "I've fixed your code! 🪄 I corrected logic errors and potential bugs for you." }]);
+                        setMessages(prev => [...prev, { role: 'assistant', text: 'Done! I checked your loops and block logic and applied a safe fix.' }]);
                         playSoundEffect('powerup');
                     } else if (!onReplaceCode) {
-                        setMessages(prev => [...prev, { role: 'assistant', text: "I found a way to fix it, but I can't apply the changes right now. Try asking me for advice!" }]);
+                        setMessages(prev => [...prev, { role: 'assistant', text: 'I found a suggested fix, but cannot apply it right now. Try Review instead.' }]);
                     } else {
-                        setMessages(prev => [...prev, { role: 'assistant', text: "I couldn't find any obvious bugs to fix right now, but your code looks interesting! Keep building! 🚀" }]);
+                        setMessages(prev => [...prev, { role: 'assistant', text: 'Your blocks already look good! No obvious loop or logic errors found.' }]);
                     }
                 } catch (error) {
-                    console.error("AI Fix error:", error);
-                    setMessages(prev => [...prev, { role: 'assistant', text: "Oops! I had trouble fixing your code. Try again in a moment." }]);
+                    console.error('AI Fix error:', error);
+                    setMessages(prev => [...prev, { role: 'assistant', text: 'I had trouble checking your code right now. Please try again.' }]);
                 } finally {
                     setIsLoading(false);
                 }
@@ -154,7 +162,7 @@ const AIChat: React.FC<AIChatProps> = ({ currentMode, onAppendCode, onReplaceCod
   const handleExplain = () => {
       const { commands } = useStore.getState();
       if (commands.length === 0) {
-          setMessages(prev => [...prev, { role: 'assistant', text: "Your code is empty! Add some blocks first so I can explain them. 😊" }]);
+          setMessages(prev => [...prev, { role: 'assistant', text: 'Your workspace is empty. Add some blocks first so I can explain them!' }]);
           return;
       }
       const blocks = commands.map(c => ({ type: c.type, params: c.params || {} }));
@@ -199,32 +207,44 @@ const AIChat: React.FC<AIChatProps> = ({ currentMode, onAppendCode, onReplaceCod
   };
 
   const playMessage = async (text: string, index: number) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
       if (isPlaying === index) {
-          // Stop
-          sourceRef.current?.stop();
+          window.speechSynthesis.cancel();
           setIsPlaying(null);
           return;
       }
-      
-      // Stop current if any
-      if (sourceRef.current) {
-          try { sourceRef.current.stop(); } catch { void 0; }
-      }
+      window.speechSynthesis.cancel();
       setIsPlaying(index);
-
-      const buffer = await generateSpeech(text);
-      if (buffer) {
-          if (!audioCtxRef.current) audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({sampleRate: 24000});
-          const source = audioCtxRef.current.createBufferSource();
-          source.buffer = buffer;
-          source.connect(audioCtxRef.current.destination);
-          source.onended = () => setIsPlaying(null);
-          source.start();
-          sourceRef.current = source;
-      } else {
+      try {
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.rate = 1.0;
+          utterance.onend = () => setIsPlaying(null);
+          utterance.onerror = () => setIsPlaying(null);
+          window.speechSynthesis.speak(utterance);
+      } catch {
           setIsPlaying(null);
       }
   };
+
+  if (!aiEnabled) {
+    return (
+      <div className="flex flex-col h-full bg-slate-50 items-center justify-center p-6 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center mb-4">
+          <ShieldCheck size={28} />
+        </div>
+        <h3 className="font-bold text-slate-800 text-base mb-1.5">AI Helper Paused</h3>
+        <p className="text-xs text-slate-500 max-w-xs mb-5 leading-relaxed">
+          AI features are currently turned off in Parental Controls. You can still build everything with blocks, SVG Studio, and Circuit Lab.
+        </p>
+        <button
+          onClick={() => setActiveTab('settings')}
+          className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+        >
+          <Settings size={14} /> Open Parental Settings
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full bg-slate-50">
@@ -234,8 +254,8 @@ const AIChat: React.FC<AIChatProps> = ({ currentMode, onAppendCode, onReplaceCod
           <Sparkles size={16} />
         </div>
         <div>
-          <h3 className="font-bold text-slate-800 leading-tight">AI Agent</h3>
-          <p className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">Copilot Active</p>
+          <h3 className="font-bold text-slate-800 leading-tight">KidCode Helper</h3>
+          <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">Kid-Safe Mode Active</p>
         </div>
       </div>
 

@@ -133,8 +133,8 @@ export const useGamePhysics = ({
                     // Door logic
                     if (tile.type === 'door') {
                         if (state.keys > 0) {
-                            // Unlock!
-                            tilemap.splice(i, 1);
+                            const realIdx = tilemap.indexOf(tile);
+                            if (realIdx !== -1) tilemap.splice(realIdx, 1);
                             state.keys--;
                             playSoundEffect('powerup');
                             newEffect = { type: 'sparkle', x: tx, y: ty, color: '#fbbf24' };
@@ -146,7 +146,8 @@ export const useGamePhysics = ({
                     }
                     // Key collection
                     if (tile.type === 'key') {
-                        tilemap.splice(i, 1);
+                        const realIdx = tilemap.indexOf(tile);
+                        if (realIdx !== -1) tilemap.splice(realIdx, 1);
                         state.keys++;
                         playSoundEffect('coin');
                         newEffect = { type: 'sparkle', x: tx, y: ty, color: '#fbbf24' };
@@ -250,9 +251,15 @@ export const useGamePhysics = ({
 
         if (Math.abs(vx) < 0.1) vx = 0;
 
-        // Screen Bounds
+        // World Bounds (allow scrolling across levels wider than viewport)
+        let worldMaxX = canvasW;
+        if (tilemap && tilemap.length > 0) {
+            for (const t of tilemap) {
+                worldMaxX = Math.max(worldMaxX, (t.x + 1) * TILE_SIZE);
+            }
+        }
         if (x < 0) x = 0;
-        if (x > canvasW - SPRITE_SIZE) x = canvasW - SPRITE_SIZE;
+        if (x > worldMaxX - SPRITE_SIZE) x = worldMaxX - SPRITE_SIZE;
 
         // Pit Death
         if (y > canvasH + 100) {
